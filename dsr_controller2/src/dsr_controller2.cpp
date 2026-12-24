@@ -2557,6 +2557,96 @@ auto torque_rt_cb = [this](const std::shared_ptr<dsr_msgs2::msg::TorqueRtStream>
 	error_log_pub_ = get_node()->create_publisher<dsr_msgs2::msg::RobotError>("error", 100);
   disconnect_pub_ = get_node()->create_publisher<dsr_msgs2::msg::RobotDisconnection>("robot_disconnection", 100);
 
+  // ---------------------------------------------------------------------
+  // cafeOS: tool-flange serial services (RH-P12-RN(A) Modbus RTU over X1)
+  // ---------------------------------------------------------------------
+  if (!get_node()->has_parameter("flange_allow_write")) {
+    get_node()->declare_parameter<bool>("flange_allow_write", false);
+  }
+  flange_cb_group_ = get_node()->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+
+  auto flange_serial_open_cb = [this](const std::shared_ptr<dsr_msgs2::srv::FlangeSerialOpen::Request> req,
+                                      std::shared_ptr<dsr_msgs2::srv::FlangeSerialOpen::Response> res) -> void
+  {
+    res->success = false;
+    if (g_bIsEmulatorMode || !Drfl) { res->message = "Flange serial needs a real controller connection"; return; }
+    std::lock_guard<std::mutex> lock(flange_mutex_);
+    res->success = Drfl->flange_serial_open(req->port, static_cast<int>(req->baudrate),
+                                            BYTE_SIZE_EIGHTBITS, PARITY_CHECK_NONE, STOPBITS_ONE);
+    res->message = res->success ? "opened" : "flange_serial_open rejected (new flange I/O uses Robot Parameter settings)";
+  };
+
+  auto flange_serial_close_cb = [this](const std::shared_ptr<dsr_msgs2::srv::FlangeSerialClose::Request> req,
+                                       std::shared_ptr<dsr_msgs2::srv::FlangeSerialClose::Response> res) -> void
+  {
+    res->success = false;
+    if (g_bIsEmulatorMode || !Drfl) { res->message = "Flange serial needs a real controller connection"; return; }
+    std::lock_guard<std::mutex> lock(flange_mutex_);
+    res->success = Drfl->flange_serial_close(req->port);
+    res->message = res->success ? "closed" : "flange_serial_close rejected";
+  };
+
+  auto flange_serial_transact_cb = [this](const std::shared_ptr<dsr_msgs2::srv::FlangeSerialTransact::Request> req,
+                                          std::shared_ptr<dsr_msgs2::srv::FlangeSerialTransact::Response> res) -> void
+  {
+    using clock = std::chrono::steady_clock;
+    res->success = false;
+    if (g_bIsEmulatorMode || !Drfl) { res->message = "Flange serial needs a real controller connection"; return; }
+    if (req->tx.size() < 2 || req->tx.size() > 32) { res->message = "tx must be 2..32 bytes"; return; }
+    const uint8_t fc = req->tx[1];
+    bool allow_write = false;
+    get_node()->get_parameter("flange_allow_write", allow_write);
+    if (fc != 0x03 && fc != 0x04 && !allow_write) {
+      res->message = "Write frames blocked (set parameter flange_allow_write:=true after on-site check)";
+      return;
+    }
+    std::lock_guard<std::mutex> lock(flange_mutex_);
+    // Drain stale bytes so a late reply from an earlier request is never taken as this one's.
+    for (int i = 0; i < 8; ++i) {
+      auto stale = Drfl->flange_serial_read(0.0f, req->port);
+      if (!stale || stale->_iSize <= 0 || stale->_iSize > 256) break;
+      res->drained_bytes += static_cast<uint32_t>(stale->_iSize);
+    }
+    std::vector<char> buf(req->tx.begin(), req->tx.end());
+    const auto t0 = clock::now();
+    if (!Drfl->flange_serial_write(static_cast<int>(buf.size()), buf.data(), req->port)) {
+      res->message = "flange_serial_write rejected";
+      return;
+    }
+    const auto t1 = clock::now();
+    res->write_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    if (req->pre_read_delay_ms > 0) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(req->pre_read_delay_ms));
+    }
+    const double timeout_s = req->timeout_s > 0.0f ? req->timeout_s : 1.0;
+    const auto deadline = t1 + std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(timeout_s));
+    std::string why = "timeout";
+    do {
+      const double remaining = std::chrono::duration<double>(deadline - clock::now()).count();
+      if (remaining <= 0.0) break;
+      auto chunk = Drfl->flange_serial_read(static_cast<float>(remaining), req->port);
+      if (!chunk) { why = "read returned null"; break; }
+      if (chunk->_iSize == -2) { why = "overflow"; break; }
+      if (chunk->_iSize <= 0 || chunk->_iSize > 256) {
+        // read may return immediately when nothing has arrived yet: poll until the deadline
+        ++res->empty_polls;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        continue;
+      }
+      res->rx.insert(res->rx.end(), chunk->_cRxd, chunk->_cRxd + chunk->_iSize);
+    } while (res->rx.empty() || (req->expected_size > 0 && res->rx.size() < req->expected_size));
+    res->read_ms = std::chrono::duration<double, std::milli>(clock::now() - t1).count();
+    res->success = !res->rx.empty() && (req->expected_size == 0 || res->rx.size() >= req->expected_size);
+    res->message = res->success ? "ok" : (res->rx.empty() ? why : "partial response (" + why + ")");
+  };
+
+  m_nh_srv_flange_serial_open = get_node()->create_service<dsr_msgs2::srv::FlangeSerialOpen>(
+    svc_prefix_ + "flange/serial_open", flange_serial_open_cb, rclcpp::ServicesQoS(), flange_cb_group_);
+  m_nh_srv_flange_serial_close = get_node()->create_service<dsr_msgs2::srv::FlangeSerialClose>(
+    svc_prefix_ + "flange/serial_close", flange_serial_close_cb, rclcpp::ServicesQoS(), flange_cb_group_);
+  m_nh_srv_flange_serial_transact = get_node()->create_service<dsr_msgs2::srv::FlangeSerialTransact>(
+    svc_prefix_ + "flange/serial_transact", flange_serial_transact_cb, rclcpp::ServicesQoS(), flange_cb_group_);
+
   cb_group_ = get_node()->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
   // Subscription declarations
   m_sub_alter_motion_stream           = get_node()->create_subscription<dsr_msgs2::msg::AlterMotionStream>(svc_prefix_ + "alter_motion_stream", 20, alter_cb);

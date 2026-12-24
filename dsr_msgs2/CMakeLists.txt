@@ -171,6 +171,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/Robotiq2FOpen.srv"
   "srv/Robotiq2FMove.srv"
   "srv/SerialSendData.srv"
+  "srv/FlangeSerialOpen.srv"
+  "srv/FlangeSerialClose.srv"
+  "srv/FlangeSerialTransact.srv"
   
 
   "srv/ConnectRtControl.srv"

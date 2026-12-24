@@ -93,6 +93,10 @@
 #include "dsr_msgs2/srv/move_wait.hpp"
 #include "dsr_msgs2/srv/jog.hpp"
 #include "dsr_msgs2/srv/jog_multi.hpp"
+#include "dsr_msgs2/srv/flange_serial_open.hpp"
+#include "dsr_msgs2/srv/flange_serial_close.hpp"
+#include "dsr_msgs2/srv/flange_serial_transact.hpp"
+#include <mutex>
 #include "dsr_msgs2/srv/move_pause.hpp"
 #include "dsr_msgs2/srv/move_stop.hpp"
 #include "dsr_msgs2/srv/move_resume.hpp"
@@ -619,6 +623,12 @@ protected:
   rclcpp::Service<dsr_msgs2::srv::SetRobotSystem>::SharedPtr          m_nh_srv_set_robot_system;
   rclcpp::Service<dsr_msgs2::srv::GetRobotSystem>::SharedPtr          m_nh_srv_get_robot_system;
   rclcpp::Service<dsr_msgs2::srv::GetRobotState>::SharedPtr           m_nh_srv_get_robot_state;
+  // cafeOS: tool-flange serial (own callback group, serialized access)
+  rclcpp::CallbackGroup::SharedPtr                                     flange_cb_group_;
+  std::mutex                                                           flange_mutex_;
+  rclcpp::Service<dsr_msgs2::srv::FlangeSerialOpen>::SharedPtr         m_nh_srv_flange_serial_open;
+  rclcpp::Service<dsr_msgs2::srv::FlangeSerialClose>::SharedPtr        m_nh_srv_flange_serial_close;
+  rclcpp::Service<dsr_msgs2::srv::FlangeSerialTransact>::SharedPtr     m_nh_srv_flange_serial_transact;
   rclcpp::Service<dsr_msgs2::srv::SetRobotSpeedMode>::SharedPtr       m_nh_srv_set_robot_speed_mode;
   rclcpp::Service<dsr_msgs2::srv::GetRobotSpeedMode>::SharedPtr       m_nh_srv_get_robot_speed_mode;
   rclcpp::Service<dsr_msgs2::srv::GetCurrentPose>::SharedPtr          m_nh_srv_get_current_pose;

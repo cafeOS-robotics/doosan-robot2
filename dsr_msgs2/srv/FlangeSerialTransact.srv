@@ -1,0 +1,16 @@
+# One request/response over the tool-flange serial port (cafeOS).
+# Only read requests (Modbus FC 0x03/0x04) are sent unless the controller
+# parameter flange_allow_write is true. Never retried automatically.
+uint8 port 1
+uint8[] tx                  # raw frame incl. CRC, max 32 bytes
+uint16 expected_size 0      # keep reading until this many bytes (0 = first chunk)
+float32 timeout_s 1.0       # total read timeout after the write returns
+uint32 pre_read_delay_ms 0  # optional fixed wait before reading (for comparison tests)
+---
+bool success
+uint8[] rx
+float64 write_ms            # time spent in flange_serial_write
+float64 read_ms             # write return -> full response
+uint32 drained_bytes       # stale bytes discarded before the write
+uint32 empty_polls         # reads that returned no data before the response
+string message

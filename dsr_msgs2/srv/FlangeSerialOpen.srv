@@ -1,0 +1,8 @@
+# Open the tool-flange serial port once and keep it open (cafeOS).
+# port: 1 = X1, 2 = X2 (X2 not on A/E series). Legacy flange only; the new
+# flange I/O ignores/rejects open and uses the Robot Parameter > Flange I/O settings.
+uint8 port 1
+uint32 baudrate 57600
+---
+bool success
+string message

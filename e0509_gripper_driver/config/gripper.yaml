@@ -11,11 +11,9 @@
     device_id: 1
     poll_rate_hz: 4.0                     # one full-state read takes ~243 ms on the flange
     joint_name: rh_r1
-    # rh_r1 = rad_per_pulse * pulse + joint_offset_rad: URDF finger gap = calibrated width
-    # (fit over 52..666 pulses, stock tips, 2026-12-26; nominal was 1.1 rad / 740 pulses, no offset)
-    rad_per_pulse: 0.001498
-    joint_offset_rad: 0.03255
-    joint_max_rad: 1.15                   # URDF rh_r1 limit (mount xacro); 734 pulses = 1.132 rad
+    # rh_r1 [rad] = a2 c^2 + a1 c + a0: URDF finger gap = width model (max 0.11 mm), 0 at 734
+    joint_coeffs: [-5.0959141253e-08, 1.5449615951e-03, 1.2642029423e-02]
+    joint_max_rad: 1.15                   # URDF rh_r1 limit (mount xacro); 734 pulses = 1.119 rad
     command_units: width                  # width: gap [m] | joint: rh_r1 [rad] (MoveIt)
     open_position: 0
     close_position: 734                   # stock tips just touch; current rises from 735 (2026-12-26)
@@ -28,5 +26,9 @@
     contact_error: 3
     contact_reads: 2
     hold_offset: 10
-    width_pulse_offset: 11.0              # setup-specific, see gripper_width_calibration.md
+    # width model W(c) = 2 (xd + r cos(theta0 + k (c + pulse_offset))) + width_offset [mm];
+    # stock tips, ruler sweep 2026-12-26, W(734) = 0 (tips touch). Setup-specific.
+    width_pulse_offset: 29.7269
+    width_k: 0.00149850
+    width_offset_mm: 3.0496
     sim_object_position: -1

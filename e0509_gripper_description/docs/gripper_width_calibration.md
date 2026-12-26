@@ -87,6 +87,28 @@ plain "close" stops at contact instead of squeezing the tips together.
 At 734 the model says -1.55 mm: near full close the real gap is about 1.5 mm wider
 than the model (about +1 mm over the rest of the range).
 
+### Refit with the contact point, stock fingertips (2026-12-26) - CURRENT MODEL
+
+Data: the 13 ruler readings above (both sweeps, readings as given) plus the
+constraint W(734) = 0 (tips touching). xd, r, theta0 kept from the Notion fit; refit
+k and pulse_offset; width_offset follows from the constraint.
+
+    W(c) = 2 (4.446124 + 56.302390 cos(0.532602 + 0.00149850 (c + 29.7269))) + 3.0496  [mm]
+
+| c | 52 | 75 | 143 | 166 | 223 | 246 | 295 | 319 | 363 | 427 | 488 | 549 | 666 | 734 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ruler | 101 | 99 | 91.2 | 88 | 81 | 78 | 71 | 67.5 | 61 | 51 | 41 | 31 | 11 | 0 |
+| model | 101.24 | 98.82 | 91.08 | 88.28 | 80.94 | 77.83 | 70.95 | 67.47 | 60.89 | 50.95 | 41.15 | 31.10 | 11.45 | 0.00 |
+
+Residual rms 0.19 mm, max 0.45 mm (ruler precision). Model at c = 0: 106.3 mm
+(fully open not re-measured with the stock tips yet). Driver params width_k,
+width_pulse_offset, width_offset_mm; close_position 734; a width command <= 0 goes there.
+The previous models (PULSE_OFFSET = +11, and the linear joint map) are superseded.
+
+Joint map for RViz: rh_r1 = -5.0959141e-08 c^2 + 1.5449616e-03 c + 1.2642029e-02 rad
+(driver param joint_coeffs), fitted so the URDF finger gap equals the model, pinned to
+0 at c = 734 (1.119 rad). Max difference 0.11 mm over c = 0..734.
+
 ## Re-calibration procedure
 
 1. Fully open (c = 0) and measure the gap with a ruler or calipers.

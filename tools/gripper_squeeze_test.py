@@ -21,22 +21,19 @@ from rclpy.node import Node
 
 from gripper_cycle_test import Gripper, REG
 
-# Measured finger width vs command (Notion "미니프로젝트1", 15 points 0..700, circle fit):
-# W(c) = 2 (xd + r cos(th0 + k c)),  c(W) = (acos((W/2 - xd)/r) - th0) / k
-XD, R, TH0, K = 4.446124, 56.302390, 0.532602, 0.00151819
-# Two-point check on the current setup (operator ruler): c=589 -> 23 mm, c=0 -> ~105 mm.
-# Both fit one pulse offset (+10.2 / +12.1 -> 11): our zero sits ~11 pulses from the
-# software the notes were measured with. Residual <= 0.2 mm on both points.
-PULSE_OFFSET = 11  # setup-specific: re-check after gripper/robot/tip/software change (e0509_gripper_description/docs/gripper_width_calibration.md)
+# Finger width model: the driver's (stock tips, W(734) = 0), see
+# e0509_gripper_description/docs/gripper_width_calibration.md. Setup-specific.
+from e0509_gripper_driver.calibration import WidthModel  # noqa: E402
+
+_WIDTH = WidthModel()
 
 
 def gap_mm(p):
-    return 2 * (XD + R * math.cos(TH0 + K * (p + PULSE_OFFSET)))
+    return _WIDTH.width_mm(p)
 
 
 def pulse_for_gap(g_mm):
-    c = (g_mm / 2 - XD) / R
-    return round((math.acos(max(-1.0, min(1.0, c))) - TH0) / K - PULSE_OFFSET)
+    return _WIDTH.pulse_for_width(g_mm)
 
 
 def s16(v):

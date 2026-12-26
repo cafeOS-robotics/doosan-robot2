@@ -55,10 +55,9 @@ class GripperDriver(Node):
         d('device_id', 1)
         d('poll_rate_hz', 4.0)
         d('joint_name', 'rh_r1')
-        # rh_r1 [rad] = rad_per_pulse * pulse + joint_offset_rad, fitted so the URDF finger gap
-        # equals the calibrated width (stock fingertips, ruler check 2026-12-26)
-        d('rad_per_pulse', 0.001498)
-        d('joint_offset_rad', 0.03255)
+        # rh_r1 [rad] = polynomial in pulse (highest power first), fitted so the URDF finger gap
+        # equals the width model (max 0.11 mm) and is exactly 0 at 734 pulses (tips touch)
+        d('joint_coeffs', [-5.0959141253e-08, 1.5449615951e-03, 1.2642029423e-02])
         d('joint_max_rad', 1.15)                       # URDF rh_r1 upper limit (published value is clamped)
         d('command_units', 'width')                    # width | joint
         d('open_position', 0)
@@ -72,20 +71,24 @@ class GripperDriver(Node):
         d('contact_error', 3)
         d('contact_reads', 2)
         d('hold_offset', 10)
-        d('width_pulse_offset', 11.0)
+        d('width_pulse_offset', 29.7269)               # width model, see calibration.py
+        d('width_k', 0.00149850)
+        d('width_offset_mm', 3.0496)
         d('sim_object_position', -1)                   # sim only: < 0 = no object
 
         g = lambda n: self.get_parameter(n).value  # noqa: E731
         self.p = {n: g(n) for n in (
             'transport', 'flange_service_prefix', 'controller_node', 'manage_write_access',
             'open_port', 'port', 'baudrate', 'device_id', 'poll_rate_hz', 'joint_name',
-            'rad_per_pulse', 'joint_offset_rad', 'joint_max_rad', 'command_units', 'open_position', 'close_position',
+            'joint_coeffs', 'joint_max_rad', 'command_units', 'open_position', 'close_position',
             'default_current_ma', 'max_current_ma', 'profile_acceleration', 'auto_torque_on',
             'move_timeout_s', 'tolerance', 'contact_error', 'contact_reads', 'hold_offset',
-            'width_pulse_offset', 'sim_object_position')}
+            'width_pulse_offset', 'width_k', 'width_offset_mm', 'sim_object_position')}
         if self.p['command_units'] not in ('width', 'joint'):
             raise ValueError('command_units must be width or joint')
-        self.width = WidthModel(pulse_offset=float(self.p['width_pulse_offset']))
+        self.width = WidthModel(k=float(self.p['width_k']),
+                                pulse_offset=float(self.p['width_pulse_offset']),
+                                width_offset=float(self.p['width_offset_mm']))
         self.move_params = MoveParams(
             tolerance=self.p['tolerance'], contact_error=self.p['contact_error'],
             contact_reads=self.p['contact_reads'], hold_offset=self.p['hold_offset'],
@@ -218,7 +221,7 @@ class GripperDriver(Node):
     # commands ---------------------------------------------------------------------
     def _target_pulse(self, position):
         if self.p['command_units'] == 'joint':
-            pulse = round((position - self.p['joint_offset_rad']) / self.p['rad_per_pulse'])
+            pulse = self._pulse_for_joint(position)
         elif position <= 0.0:
             pulse = self.p['close_position']      # "close": stop where the tips touch
         else:
@@ -232,9 +235,21 @@ class GripperDriver(Node):
             return self._joint_rad(pulse)
         return self.width.width_mm(pulse) / 1000.0
 
+    def _joint_raw(self, pulse):
+        q = 0.0
+        for a in self.p['joint_coeffs']:
+            q = q * pulse + a
+        return q
+
     def _joint_rad(self, pulse):
-        q = self.p['rad_per_pulse'] * pulse + self.p['joint_offset_rad']
-        return max(0.0, min(self.p['joint_max_rad'], q))
+        return max(0.0, min(self.p['joint_max_rad'], self._joint_raw(pulse)))
+
+    def _pulse_for_joint(self, q):
+        lo, hi = 0.0, float(self.info.get('max_position', 1150))   # map is monotonic here
+        for _ in range(40):
+            mid = (lo + hi) / 2.0
+            lo, hi = (mid, hi) if self._joint_raw(mid) < q else (lo, mid)
+        return round((lo + hi) / 2.0)
 
     def _on_goal(self, goal):
         if not self.ready:

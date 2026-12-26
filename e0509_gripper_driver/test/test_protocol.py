@@ -45,7 +45,9 @@ def test_state_decode():
 
 def test_width_model_matches_ruler_checks():
     m = WidthModel()
-    assert abs(m.width_mm(589) - 23.0) < 0.5      # ruler 23 mm
-    assert abs(m.width_mm(0) - 105.0) < 0.5       # ruler ~105 mm
-    for w in (25.0, 20.0, 10.0):
+    assert abs(m.width_mm(734)) < 0.01             # stock tips touch at 734 pulses
+    for c, w in ((52, 101.0), (223, 81.0), (427, 51.0), (549, 31.0), (666, 11.0)):
+        assert abs(m.width_mm(c) - w) < 0.5        # ruler sweep 2026-12-26
+    for w in (100.0, 50.0, 25.0, 10.0, 0.0):
         assert abs(m.width_mm(m.pulse_for_width(w)) - w) < 0.2
+    assert m.pulse_for_width(0.0) == 734

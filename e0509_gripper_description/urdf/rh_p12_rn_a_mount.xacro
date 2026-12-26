@@ -4,8 +4,8 @@
   and adds a gripper ros2_control system.
 
   Joint names come from the upstream macro: ${prefix}rh_r1 is the only actuated
-  joint (0 = open; flange driver: rh_r1 = 0.001498 * pulse + 0.03255 rad, 740 pulses = 1.141 rad
-  = closed; limit 1.15); rh_r2, rh_l1, rh_l2 mimic it.
+  joint (0 = open; the flange driver maps pulses so the URDF gap equals the measured width,
+  tips touching at 734 pulses = 1.119 rad; limit 1.15); rh_r2, rh_l1, rh_l2 mimic it.
 
   gripper_control:
     none - no ros2_control block for the gripper (flange Modbus driver publishes
@@ -24,9 +24,9 @@
                        tcp_xyz:='0 0 0.11' gripper_control:=none
                        usb_port:=/dev/ttyUSB0 mock_sensor_commands:=false">
 
-    <!-- Gripper body (upstream macro). Finger joint limit raised from 1.101 to 1.15 rad: the
-         driver maps rh_r1 = 0.001498 * pulse + 0.03255 (URDF gap = measured width), so full close
-         (740 pulses) is 1.141 rad. -->
+    <!-- Gripper body (upstream macro). Finger joint limit raised from 1.101 to 1.15 rad: with the
+         driver's joint map (URDF gap = measured width) the tips touch at 1.119 rad (734 pulses),
+         beyond the upstream limit. -->
     <xacro:rh_p12_rn_a prefix="${prefix}" joint_upper="1.15"/>
 
     <!-- RH-P12-RN-UR kit bracket, ROBOTIS FRP42-A120K (aluminium, 59.5 g).

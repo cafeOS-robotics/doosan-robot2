@@ -1,0 +1,28 @@
+# RH-P12-RN(A) on the E0509 flange X1 (Modbus RTU 57600, ID 1).
+/**:
+  ros__parameters:
+    transport: flange                     # flange | sim
+    flange_service_prefix: /dsr01/flange
+    controller_node: /dsr01/dsr_controller2
+    manage_write_access: true             # driver sets flange_allow_write on start, clears it on exit
+    open_port: true
+    port: 1
+    baudrate: 57600
+    device_id: 1
+    poll_rate_hz: 4.0                     # one full-state read takes ~243 ms on the flange
+    joint_name: rh_r1
+    rad_per_pulse: 0.0014864864864864865  # 1.1 rad / 740 pulses
+    command_units: width                  # width: gap [m] | joint: rh_r1 [rad] (MoveIt)
+    open_position: 0
+    close_position: 740
+    default_current_ma: 150               # plastic cup grip judged sufficient (2026-12-26)
+    max_current_ma: 661
+    profile_acceleration: 3447            # smooth; -1 leaves the gripper's value
+    auto_torque_on: true
+    move_timeout_s: 8.0
+    tolerance: 3
+    contact_error: 3
+    contact_reads: 2
+    hold_offset: 10
+    width_pulse_offset: 11.0              # setup-specific, see gripper_width_calibration.md
+    sim_object_position: -1

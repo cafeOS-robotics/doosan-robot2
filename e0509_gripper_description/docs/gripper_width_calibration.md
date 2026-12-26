@@ -1,0 +1,63 @@
+# RH-P12-RN(A) finger width calibration
+
+Converts a gripper position command `c` (pulses, Goal Position) to the gap between
+the finger pads `W` (mm) and back. Used by `tools/gripper_squeeze_test.py`
+(`gap_mm`, `pulse_for_gap`).
+
+## Model
+
+The fingers move on a circular arc (parallel linkage). Base fit, from 15 ruler
+measurements at c = 0, 50, ..., 700 (project notes "미니프로젝트1(로봇팔)"):
+
+```
+theta(c) = theta0 + k * (c + PULSE_OFFSET)
+W(c)     = 2 * (xd + r * cos(theta(c)))        # finger gap, mm
+H(c)     = yd + r * sin(theta(c))              # fingertip rise, mm (0 at c = 0)
+c(W)     = (acos((W/2 - xd) / r) - theta0) / k - PULSE_OFFSET
+```
+
+| symbol | value |
+|---|---|
+| xd | 4.446124 mm |
+| yd | -28.589039 mm |
+| r | 56.302390 mm |
+| theta0 | 0.532602 rad |
+| k | 0.00151819 rad/pulse |
+
+Base fit residual on its own data: <= 0.3 mm. Near W = 20 mm, 1 mm is about 6 pulses.
+The fingertip rises by about 27.6 mm from fully open to c = 700 (H). The TCP is
+therefore not fixed and depends on the opening.
+
+## Pulse offset (setup-specific)
+
+**PULSE_OFFSET can change whenever the gripper, the robot, the fingertips or the
+controlling software changes.** The position zero (homing / offset register / the
+software's own conversion) is not guaranteed to match the setup the base fit was
+measured on. Re-check it after any such change before relying on widths.
+
+### Check on 2026-12-26 (E0509 + RH-P12-RN(A), Modbus over flange X1, custom tips)
+
+| command c | measured W (ruler) | base fit (offset 0) |
+|---|---|---|
+| 589 | 23 mm | 25.05 mm |
+| 0 | ~105 mm | 105.9 mm |
+
+- A constant width offset (-2 mm) was tried first. It predicted 103.9 mm at c = 0
+  and was rejected.
+- Pulse offsets required by each point: +10.2 (c = 0) and +12.1 (c = 589). They agree,
+  so a single **PULSE_OFFSET = +11** is used. With it the model gives 104.9 mm and
+  23.2 mm; the residual is <= 0.2 mm, at ruler precision.
+- The geometry in the URDF (stock finger meshes) is NOT accurate for width: it gave
+  25 mm at c = 605, but the real gap there is about 22 mm.
+
+## Re-calibration procedure
+
+1. Fully open (c = 0) and measure the gap with a ruler or calipers.
+2. Command a mid-closed position (for example c = 589, about 23 mm) and measure
+   again. Do not use a contact or squeeze position.
+3. For each point compute `c(W_measured) - c_command` with PULSE_OFFSET = 0.
+   - If both values agree within about 2 pulses, use their mean as PULSE_OFFSET.
+   - If they disagree, the base fit itself no longer holds (different fingertip
+     geometry). Repeat the full 0..700 sweep and refit xd, yd, r, theta0, k.
+4. Update `PULSE_OFFSET` in `tools/gripper_squeeze_test.py`. A driver parameter will
+   replace it later.

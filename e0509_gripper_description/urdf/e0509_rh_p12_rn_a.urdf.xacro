@@ -30,8 +30,8 @@
   <!-- Gripper args -->
   <xacro:arg name="gripper_control"     default="none"/>
   <xacro:arg name="gripper_prefix"      default=""/>
-  <xacro:arg name="gripper_mount_yaw"   default="0.0"/>      <!-- bracket + gripper about the tool axis [rad] -->
-  <xacro:arg name="bracket_height"      default="0.0165"/>   <!-- flange face -> gripper body [m], photo estimate -->
+  <xacro:arg name="gripper_mount_yaw"   default="0.0"/>       <!-- bracket + gripper about the tool axis [rad]; 0 = fingers along the wrist connector axis -->
+  <xacro:arg name="bracket_height"      default="0.022"/>    <!-- flange face -> gripper body [m], photo estimate -->
   <xacro:arg name="gripper_tcp_xyz"     default="0 0 0.11"/>
   <xacro:arg name="gripper_usb_port"    default="/dev/ttyUSB0"/>
 

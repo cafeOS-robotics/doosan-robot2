@@ -20,7 +20,7 @@
 
   <xacro:macro name="e0509_rh_p12_rn_a_mount"
                params="parent prefix:='' mount_yaw:=0.0
-                       bracket_height:=0.0165 bracket_diameter:=0.050 bracket_insert:=0.003
+                       bracket_height:=0.022 bracket_diameter:=0.063 bracket_insert:=0.003
                        bracket_mass:=0.08
                        tcp_xyz:='0 0 0.11' gripper_control:=none
                        usb_port:=/dev/ttyUSB0 mock_sensor_commands:=false">
@@ -30,11 +30,13 @@
 
     <!-- RH-P12-RN-UR kit bracket (ROBOTIS FRP42-A120K): a round coupling that bolts to the
          ISO 9409-1-50-4-M6 tool flange (4x M6, guide pin) and takes the gripper base (4x M3).
-         ROBOTIS publishes no drawing for it; the defaults are estimated from a side photo of
-         our arm, scaled by the gripper body (54 mm): about 50 mm diameter and 16.5 mm from the
-         flange face to the gripper body. The gripper's 3 mm base tab sits inside the bracket
-         (bracket_insert), so the mesh origin (tab bottom) is bracket_height - bracket_insert
-         from the flange. Measure and override bracket_height when possible. -->
+         ROBOTIS publishes no drawing. Diameter = the E0509 flange (63.5 mm step / 61.6 mm face in
+         the Doosan mesh; the bracket is flush with it in photos). Height 22 mm = flange face to the
+         gripper body, measured in a photo against that diameter. The gripper's 3 mm base tab sits
+         inside the bracket (bracket_insert), so the mesh origin (tab bottom) is
+         bracket_height - bracket_insert from the flange. Measure and override when possible.
+         mount_yaw 0: fingers open along link_6 y, the axis of the wrist connector (at -y in the
+         Doosan mesh), as in the side photo of 2026-12-26. -->
     <link name="${prefix}gripper_bracket">
       <visual>
         <origin xyz="0 0 ${bracket_height / 2}" rpy="0 0 0"/>

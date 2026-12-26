@@ -11,7 +11,7 @@ def generate_launch_description():
     pkg = FindPackageShare('e0509_gripper_description')
     args = [
         DeclareLaunchArgument('gripper_mount_yaw', default_value='0.0'),
-        DeclareLaunchArgument('bracket_height', default_value='0.0165'),
+        DeclareLaunchArgument('bracket_height', default_value='0.022'),
         DeclareLaunchArgument('gripper_tcp_xyz', default_value='0 0 0.11'),
     ]
     description = ParameterValue(Command([

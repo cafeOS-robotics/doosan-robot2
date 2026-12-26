@@ -13,6 +13,13 @@
     base_plate_size   "x y z" [m] in base_link axes, default 0.18 x 0.22 x 0.03
     base_plate_xy     plate centre relative to the arm axis [m]
   world = table top; base_link sits on top of the plate (z = plate height).
+    world_to_base     "x y z roll pitch yaw" [m, rad], world -> base_link; empty (default) =
+                      "0 0 <plate height> 0 0 0". Measured value (table tilt) comes from
+                      tools/bed_level.py + tools/table_tf.py, kept outside the repository:
+                      (table_tf.py prints the value; see its docstring)
+                      world is then the table plane (z = its normal). Note: gravity in the
+                      URDF/inertial sense follows world z, which is only true vertical if the
+                      table, not the robot, is the level one.
   Wrist camera args (RealSense D455f on a 3D-printed bracket, wrist_camera_description):
     wrist_camera                    true | false
     camera_name                     must equal the realsense2_camera node's camera_name
@@ -48,6 +55,7 @@
   <xacro:arg name="base_plate"      default="true"/>
   <xacro:arg name="base_plate_size" default="0.18 0.22 0.03"/>
   <xacro:arg name="base_plate_xy"   default="0 0"/>
+  <xacro:arg name="world_to_base"   default=""/>
 
   <!-- Wrist camera args -->
   <xacro:arg name="wrist_camera"                  default="true"/>
@@ -80,8 +88,12 @@
   <xacro:property name="_plate_size" value="${[float(v) for v in '$(arg base_plate_size)'.split()]}"/>
   <xacro:property name="_plate_xy" value="${[float(v) for v in '$(arg base_plate_xy)'.split()]}"/>
   <xacro:property name="_plate_h" value="${_plate_size[2] if _plate else 0.0}"/>
+  <xacro:property name="_w2b" value="${[float(v) for v in '$(arg world_to_base)'.split()] or [0.0, 0.0, _plate_h, 0.0, 0.0, 0.0]}"/>
+  <xacro:if value="${len(_w2b) != 6}">
+    ${xacro.fatal("world_to_base must be 'x y z roll pitch yaw' (6 numbers) or empty")}
+  </xacro:if>
   <joint name="world_fixed" type="fixed">
-    <origin xyz="0 0 ${_plate_h}" rpy="0 0 0"/>
+    <origin xyz="${_w2b[0]} ${_w2b[1]} ${_w2b[2]}" rpy="${_w2b[3]} ${_w2b[4]} ${_w2b[5]}"/>
     <parent link="world"/>
     <child  link="base_link"/>
   </joint>

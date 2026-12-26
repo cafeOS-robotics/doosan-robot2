@@ -32,6 +32,8 @@ def generate_launch_description():
         # true only when the realsense2_camera driver is not running (it publishes these frames)
         DeclareLaunchArgument('camera_use_nominal_extrinsics', default_value='false'),
         DeclareLaunchArgument('namespace', default_value='dsr01'),
+        # table (world) -> base_link "x y z roll pitch yaw"; empty = level, plate height
+        DeclareLaunchArgument('world_to_base', default_value=''),
     ]
     description = ParameterValue(Command([
         PathJoinSubstitution([FindExecutable(name='xacro')]), ' ',
@@ -42,6 +44,7 @@ def generate_launch_description():
         ' wrist_camera:=', LaunchConfiguration('wrist_camera'),
         ' camera_mount_yaw:=', LaunchConfiguration('camera_mount_yaw'),
         ' camera_use_nominal_extrinsics:=', LaunchConfiguration('camera_use_nominal_extrinsics'),
+        ' world_to_base:="', LaunchConfiguration('world_to_base'), '"',
     ]), value_type=str)
 
     return LaunchDescription(args + [

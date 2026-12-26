@@ -20,6 +20,7 @@
  *********************************************************************/
 
 
+#include <limits>
 #include "dsr_controller2/dsr_controller2.hpp"
 #include "dsr_controller2/h2r_arrival.hpp"
 #include "ament_index_cpp/get_package_share_directory.hpp"
@@ -107,6 +108,7 @@ controller_interface::CallbackReturn RobotController::on_init()
 
     use_rt_topic_pub_ = auto_declare<bool>(PARAM_USE_RT_TOPIC_PUB, false);
     auto rt_ms        = auto_declare<int>(PARAM_RT_TIMER_MS, 10);
+    auto_declare<int>(PARAM_JOINT_LOAD_MS, 10);   // state/joint_load period; 0 disables
 
     if (!get_node()->has_parameter(PARAM_RT_TOPIC_KEYS)) {get_node()->declare_parameter<std::vector<std::string>>(PARAM_RT_TOPIC_KEYS,std::vector<std::string>{});}
     rt_topic_keys_ = get_node()->get_parameter(PARAM_RT_TOPIC_KEYS).as_string_array();
@@ -178,7 +180,42 @@ controller_interface::CallbackReturn RobotController::on_configure(const rclcpp_
         std::chrono::milliseconds(100),
         std::bind(&RobotController::publish_ctrl_io_state, this));
 
+    const int load_ms = get_node()->get_parameter(PARAM_JOINT_LOAD_MS).as_int();
+    if (load_ms > 0) {
+        joint_load_pub_ = get_node()->create_publisher<dsr_msgs2::msg::JointLoad>(
+            svc_prefix_ + "state/joint_load", rclcpp::SensorDataQoS());
+        joint_load_timer_ = get_node()->create_wall_timer(
+            std::chrono::milliseconds(load_ms),
+            std::bind(&RobotController::publish_joint_load, this));
+    }
+
   return CallbackReturn::SUCCESS;
+}
+
+void RobotController::publish_joint_load() {
+    dsr_msgs2::msg::JointLoad msg;
+    msg.header.stamp = get_node()->now();
+    for (int i = 0; i < 6; i++) {
+        msg.position_deg[i]          = g_stDrState.fCurrentPosj[i];
+        msg.motor_current[i]         = g_stDrState.fActualMC[i];
+        msg.motor_temperature[i]     = g_stDrState.fActualMT[i];
+        msg.joint_torque[i]          = g_stDrState.fActualJTS[i];
+        msg.dynamic_torque[i]        = g_stDrState.fDynamicTor[i];
+        msg.external_joint_torque[i] = g_stDrState.fActualEJT[i];
+        msg.external_tcp_force[i]    = g_stDrState.fActualETT[i];
+    }
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    LPRT_OUTPUT_DATA_LIST rt = Drfl->read_data_rt();
+    msg.rt_valid = (rt != nullptr);
+    for (int i = 0; i < 6; i++) {
+        msg.rt_motor_torque[i]          = rt ? rt->actual_motor_torque[i]   : nan;
+        msg.rt_joint_torque[i]          = rt ? rt->actual_joint_torque[i]   : nan;
+        msg.rt_gravity_torque[i]        = rt ? rt->gravity_torque[i]        : nan;
+        msg.rt_external_joint_torque[i] = rt ? rt->external_joint_torque[i] : nan;
+        msg.rt_external_tcp_force[i]    = rt ? rt->external_tcp_force[i]    : nan;
+        msg.rt_joint_temperature[i]     = rt ? rt->joint_temperature[i]     : nan;
+    }
+    joint_load_pub_->publish(msg);
 }
 
 void RobotController::publish_ctrl_io_state() {

@@ -53,6 +53,7 @@
 #include <dsr_msgs2/msg/speedl_stream.hpp>
 
 #include <dsr_msgs2/msg/robot_state_rt.hpp>
+#include <dsr_msgs2/msg/joint_load.hpp>
 #include <dsr_msgs2/msg/servoj_rt_stream.hpp>
 #include <dsr_msgs2/msg/servol_rt_stream.hpp>
 #include <dsr_msgs2/msg/speedj_rt_stream.hpp>
@@ -807,10 +808,16 @@ protected:
   rclcpp::TimerBase::SharedPtr ctrl_io_timer_;
   void publish_ctrl_io_state();
 
+  // Joint load (motor current/temperature, torques) on state/joint_load; read-only.
+  rclcpp::Publisher<dsr_msgs2::msg::JointLoad>::SharedPtr joint_load_pub_;
+  rclcpp::TimerBase::SharedPtr joint_load_timer_;
+  void publish_joint_load();
+
 private:
   static constexpr const char* PARAM_USE_RT_TOPIC_PUB = "use_rt_topic_pub";
   static constexpr const char* PARAM_RT_TOPIC_KEYS    = "rt_topic_keys";
   static constexpr const char* PARAM_RT_TIMER_MS      = "rt_timer_ms";
+  static constexpr const char* PARAM_JOINT_LOAD_MS    = "joint_load_ms";
   static constexpr const char* PARAM_H2R_KEEPALIVE_TIMEOUT_MS = "h2r_keepalive_timeout_ms";
 };
 }  // namespace dsr_controller2

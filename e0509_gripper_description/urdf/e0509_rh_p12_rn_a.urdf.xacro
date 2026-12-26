@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<!--
+  Doosan E0509 + ROBOTIS RH-P12-RN(A) on the tool flange (link_6).
+
+  Arm args are the same as dsr_description2/xacro/e0509.urdf.xacro, so dsr_bringup2
+  style launch files can pass them unchanged. Gripper args:
+    gripper_control  none | mock | usb   (see rh_p12_rn_a_mount.xacro)
+    gripper_prefix   prefix for gripper links/joints, e.g. dsr01_
+    gripper_mount_xyz / gripper_mount_rpy   flange -> gripper base (adapter, yaw)
+    gripper_tcp_xyz  gripper base -> gripper_tcp
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="e0509_rh_p12_rn_a">
+
+  <!-- Arm args (mirrors e0509.urdf.xacro) -->
+  <xacro:arg name="color"               default="white"/>
+  <xacro:arg name="namespace"           default=""/>
+  <xacro:arg name="use_gazebo"          default="false"/>
+  <xacro:arg name="host"                default="127.0.0.1"/>
+  <xacro:arg name="port"                default="12345"/>
+  <xacro:arg name="rt_host"             default=""/>
+  <xacro:arg name="rt_thread_policy"    default=""/>
+  <xacro:arg name="rt_thread_priority"  default=""/>
+  <xacro:arg name="mode"                default="virtual"/>
+  <xacro:arg name="model"               default="e0509"/>
+  <xacro:arg name="update_rate"         default="100"/>
+  <!-- arm_control: dsr = Doosan DRHWInterface (virtual/real per mode), none = no arm ros2_control -->
+  <xacro:arg name="arm_control"         default="dsr"/>
+
+  <!-- Gripper args -->
+  <xacro:arg name="gripper_control"     default="none"/>
+  <xacro:arg name="gripper_prefix"      default=""/>
+  <xacro:arg name="gripper_mount_xyz"   default="0 0 0"/>
+  <xacro:arg name="gripper_mount_rpy"   default="0 0 0"/>
+  <xacro:arg name="gripper_tcp_xyz"     default="0 0 0.11"/>
+  <xacro:arg name="gripper_usb_port"    default="/dev/ttyUSB0"/>
+
+  <xacro:if value="${'$(arg color)' != 'white'}">
+    ${xacro.fatal("e0509 has only the white visual model. Use color:=white.")}
+  </xacro:if>
+
+  <!-- Arm -->
+  <xacro:include filename="$(find dsr_description2)/xacro/macro.e0509.white.xacro"/>
+  <xacro:e0509 namespace="$(arg namespace)"/>
+
+  <link name="world"/>
+  <joint name="world_fixed" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <parent link="world"/>
+    <child  link="base_link"/>
+  </joint>
+
+  <xacro:if value="${'$(arg arm_control)' == 'dsr'}">
+    <xacro:include filename="$(find dsr_description2)/ros2_control/e0509.ros2_control.xacro"/>
+    <xacro:e0509_ros2_control
+      name="e0509"
+      host="$(arg host)"
+      rt_host="$(arg rt_host)"
+      rt_thread_policy="$(arg rt_thread_policy)"
+      rt_thread_priority="$(arg rt_thread_priority)"
+      port="$(arg port)"
+      mode="$(arg mode)"
+      model="$(arg model)"
+      update_rate="$(arg update_rate)"/>
+  </xacro:if>
+
+  <!-- Gripper on the flange -->
+  <xacro:include filename="$(find e0509_gripper_description)/urdf/rh_p12_rn_a_mount.xacro"/>
+  <xacro:e0509_rh_p12_rn_a_mount
+    parent="link_6"
+    prefix="$(arg gripper_prefix)"
+    mount_xyz="$(arg gripper_mount_xyz)"
+    mount_rpy="$(arg gripper_mount_rpy)"
+    tcp_xyz="$(arg gripper_tcp_xyz)"
+    gripper_control="$(arg gripper_control)"
+    usb_port="$(arg gripper_usb_port)"/>
+
+</robot>

@@ -11,7 +11,11 @@
     device_id: 1
     poll_rate_hz: 4.0                     # one full-state read takes ~243 ms on the flange
     joint_name: rh_r1
-    rad_per_pulse: 0.0014864864864864865  # 1.1 rad / 740 pulses
+    # rh_r1 = rad_per_pulse * pulse + joint_offset_rad: URDF finger gap = calibrated width
+    # (fit over 52..666 pulses, stock tips, 2026-12-26; nominal was 1.1 rad / 740 pulses, no offset)
+    rad_per_pulse: 0.001498
+    joint_offset_rad: 0.03255
+    joint_max_rad: 1.1                    # URDF limit; published angle is clamped (>~713 pulses)
     command_units: width                  # width: gap [m] | joint: rh_r1 [rad] (MoveIt)
     open_position: 0
     close_position: 740

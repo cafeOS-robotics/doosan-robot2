@@ -50,6 +50,32 @@ measured on. Re-check it after any such change before relying on widths.
 - The geometry in the URDF (stock finger meshes) is NOT accurate for width: it gave
   25 mm at c = 605, but the real gap there is about 22 mm.
 
+### Check on 2026-12-26, stock fingertips (sweep, calibrated commands)
+
+Fingertips changed back to the stock ROBOTIS shape. Each command is the calibrated
+width (PULSE_OFFSET = +11), 150 mA, ruler measured between the pads.
+
+| target | c | model | URDF gap (nominal joint map) | measured |
+|---|---|---|---|---|
+| 100 | 52 | 100.0 | 102.2 | 101 |
+| 90 | 143 | 90.0 | 92.7 | 91.2 |
+| 80 | 223 | 80.0 | 83.0 | 81 |
+| 70 | 295 | 70.0 | 73.4 | 71 |
+| 60 | 363 | 59.9 | 63.6 | 61 |
+| 50 | 427 | 50.0 | 53.9 | 51 (pad top) / 50.2 (bottom) |
+| 40 | 488 | 40.1 | 44.3 | 41 |
+| 30 | 549 | 29.9 | 34.3 | 31 |
+| 10 | 666 | 10.1 | 14.7 | 11 (10.0-10.2 at the tip end) |
+
+- Measured - model = +0.9..+1.2 mm, constant over the whole range; at the tip end the
+  10 mm point reads 10.0-10.2 mm. The pads are slightly non-parallel (about 0.8 mm
+  over the pad). Decision (operator): keep the model and PULSE_OFFSET = +11.
+- The URDF gap with the nominal joint map (rh_r1 = 1.1/740 * c) is 2.2-4.6 mm too
+  large and the error grows when closing. The driver now publishes
+  rh_r1 = 0.001498 * c + 0.03255 rad (params rad_per_pulse, joint_offset_rad), fitted
+  so the URDF gap equals the model width: residual <= 0.07 mm over c = 52..666. The
+  published angle is clamped at the URDF limit 1.1 rad (c > ~713).
+
 ## Re-calibration procedure
 
 1. Fully open (c = 0) and measure the gap with a ruler or calipers.

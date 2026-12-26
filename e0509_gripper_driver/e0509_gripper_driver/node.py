@@ -15,6 +15,7 @@ Nothing moves on startup: the node only reads. Torque is switched on at the firs
 command only when auto_torque_on is true.
 """
 import math
+import signal
 import threading
 
 import rclpy
@@ -54,7 +55,11 @@ class GripperDriver(Node):
         d('device_id', 1)
         d('poll_rate_hz', 4.0)
         d('joint_name', 'rh_r1')
-        d('rad_per_pulse', 1.1 / 740.0)
+        # rh_r1 [rad] = rad_per_pulse * pulse + joint_offset_rad, fitted so the URDF finger gap
+        # equals the calibrated width (stock fingertips, ruler check 2026-12-26)
+        d('rad_per_pulse', 0.001498)
+        d('joint_offset_rad', 0.03255)
+        d('joint_max_rad', 1.1)                        # URDF rh_r1 upper limit (published value is clamped)
         d('command_units', 'width')                    # width | joint
         d('open_position', 0)
         d('close_position', 740)
@@ -74,7 +79,7 @@ class GripperDriver(Node):
         self.p = {n: g(n) for n in (
             'transport', 'flange_service_prefix', 'controller_node', 'manage_write_access',
             'open_port', 'port', 'baudrate', 'device_id', 'poll_rate_hz', 'joint_name',
-            'rad_per_pulse', 'command_units', 'open_position', 'close_position',
+            'rad_per_pulse', 'joint_offset_rad', 'joint_max_rad', 'command_units', 'open_position', 'close_position',
             'default_current_ma', 'max_current_ma', 'profile_acceleration', 'auto_torque_on',
             'move_timeout_s', 'tolerance', 'contact_error', 'contact_reads', 'hold_offset',
             'width_pulse_offset', 'sim_object_position')}
@@ -180,7 +185,7 @@ class GripperDriver(Node):
         js = JointState()
         js.header.stamp = self.get_clock().now().to_msg()
         js.name = [self.p['joint_name']]
-        js.position = [st.position * self.p['rad_per_pulse']]
+        js.position = [self._joint_rad(st.position)]
         js.effort = [st.current / 1000.0]
         self.js_pub.publish(js)
 
@@ -213,7 +218,7 @@ class GripperDriver(Node):
     # commands ---------------------------------------------------------------------
     def _target_pulse(self, position):
         if self.p['command_units'] == 'joint':
-            pulse = round(position / self.p['rad_per_pulse'])
+            pulse = round((position - self.p['joint_offset_rad']) / self.p['rad_per_pulse'])
         else:
             pulse = self.width.pulse_for_width(position * 1000.0)
         lo = max(self.p['open_position'], self.info.get('min_position', 0))
@@ -222,8 +227,12 @@ class GripperDriver(Node):
 
     def _feedback_position(self, pulse):
         if self.p['command_units'] == 'joint':
-            return pulse * self.p['rad_per_pulse']
+            return self._joint_rad(pulse)
         return self.width.width_mm(pulse) / 1000.0
+
+    def _joint_rad(self, pulse):
+        q = self.p['rad_per_pulse'] * pulse + self.p['joint_offset_rad']
+        return max(0.0, min(self.p['joint_max_rad'], q))
 
     def _on_goal(self, goal):
         if not self.ready:
@@ -336,10 +345,14 @@ def main(args=None):
     executor.add_node(node)
     spin = threading.Thread(target=executor.spin, daemon=True)
     spin.start()
+    # Explicit handlers: a process started in the background of a non-interactive shell
+    # inherits SIGINT as ignored, and SIGTERM would skip releasing flange_allow_write.
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
     try:
-        spin.join()
-    except KeyboardInterrupt:
-        pass
+        while spin.is_alive() and not stop.wait(0.5):
+            pass
     finally:
         try:
             node.release_write_access()

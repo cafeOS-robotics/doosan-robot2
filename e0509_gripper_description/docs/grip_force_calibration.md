@@ -40,9 +40,9 @@ current-based position, profile acceleration 3447).
 
 Linear fit, 35-95 mA:
 
-    F [N] ~= 0.104 * (I_goal [mA] - 9)        (10.6 g per mA, rms 20 g, max 29 g)
+    F [N] ~= 0.105 * (I_goal [mA] - 9)        (10.7 g per mA, rms 19 g, max 28 g)
 
-Examples: 3 N -> 38 mA, 5 N -> 57 mA, 8 N -> 86 mA.
+Examples: 3 N -> 38 mA, 5 N -> 57 mA, 8 N -> 86 mA. Plot: `python3 tools/plot_grip_force.py out.png`.
 
 ## Notes
 

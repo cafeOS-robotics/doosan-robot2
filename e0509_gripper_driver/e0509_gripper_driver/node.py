@@ -59,7 +59,7 @@ class GripperDriver(Node):
         # equals the calibrated width (stock fingertips, ruler check 2026-12-26)
         d('rad_per_pulse', 0.001498)
         d('joint_offset_rad', 0.03255)
-        d('joint_max_rad', 1.1)                        # URDF rh_r1 upper limit (published value is clamped)
+        d('joint_max_rad', 1.15)                       # URDF rh_r1 upper limit (published value is clamped)
         d('command_units', 'width')                    # width | joint
         d('open_position', 0)
         d('close_position', 740)

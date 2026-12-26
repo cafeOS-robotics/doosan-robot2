@@ -74,7 +74,8 @@ width (PULSE_OFFSET = +11), 150 mA, ruler measured between the pads.
   large and the error grows when closing. The driver now publishes
   rh_r1 = 0.001498 * c + 0.03255 rad (params rad_per_pulse, joint_offset_rad), fitted
   so the URDF gap equals the model width: residual <= 0.07 mm over c = 52..666. The
-  published angle is clamped at the URDF limit 1.1 rad (c > ~713).
+  URDF finger joint limit was raised from 1.101 to 1.15 rad so full close (c = 740,
+  1.141 rad) is shown; the published angle is clamped at 1.15.
 
 ## Re-calibration procedure
 

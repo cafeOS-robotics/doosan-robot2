@@ -11,7 +11,6 @@ def generate_launch_description():
     pkg = FindPackageShare('e0509_gripper_description')
     args = [
         DeclareLaunchArgument('gripper_mount_yaw', default_value='0.0'),
-        DeclareLaunchArgument('bracket_height', default_value='0.022'),
         DeclareLaunchArgument('gripper_tcp_xyz', default_value='0 0 0.11'),
     ]
     description = ParameterValue(Command([
@@ -19,7 +18,6 @@ def generate_launch_description():
         PathJoinSubstitution([pkg, 'urdf', 'e0509_rh_p12_rn_a.urdf.xacro']),
         ' arm_control:=none gripper_control:=none',
         ' gripper_mount_yaw:=', LaunchConfiguration('gripper_mount_yaw'),
-        ' bracket_height:=', LaunchConfiguration('bracket_height'),
         ' gripper_tcp_xyz:="', LaunchConfiguration('gripper_tcp_xyz'), '"',
     ]), value_type=str)
 

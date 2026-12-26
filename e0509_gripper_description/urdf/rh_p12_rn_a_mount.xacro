@@ -20,53 +20,62 @@
 
   <xacro:macro name="e0509_rh_p12_rn_a_mount"
                params="parent prefix:='' mount_yaw:=0.0
-                       bracket_height:=0.022 bracket_diameter:=0.063 bracket_insert:=0.003
-                       bracket_mass:=0.08
                        tcp_xyz:='0 0 0.11' gripper_control:=none
                        usb_port:=/dev/ttyUSB0 mock_sensor_commands:=false">
 
     <!-- Gripper body (upstream macro, untouched) -->
     <xacro:rh_p12_rn_a prefix="${prefix}"/>
 
-    <!-- RH-P12-RN-UR kit bracket (ROBOTIS FRP42-A120K): a round coupling that bolts to the
-         ISO 9409-1-50-4-M6 tool flange (4x M6, guide pin) and takes the gripper base (4x M3).
-         ROBOTIS publishes no drawing. Diameter = the E0509 flange (63.5 mm step / 61.6 mm face in
-         the Doosan mesh; the bracket is flush with it in photos). Height 22 mm = flange face to the
-         gripper body, measured in a photo against that diameter. The gripper's 3 mm base tab sits
-         inside the bracket (bracket_insert), so the mesh origin (tab bottom) is
-         bracket_height - bracket_insert from the flange. Measure and override when possible.
-         mount_yaw 0: fingers open along link_6 y, the axis of the wrist connector (at -y in the
-         Doosan mesh), as in the side photo of 2026-12-26. -->
+    <!-- RH-P12-RN-UR kit bracket, ROBOTIS FRP42-A120K (aluminium, 59.5 g).
+         Mesh: ROBOTIS STEP "FRP42-A120K.stp" (2021-03-18, reference only), meshed with gmsh and
+         rotated so the tool axis is +z; mesh units mm. Mesh frame = flange face:
+           z = 0      back face, seated on the E0509 flange face (link_6 origin)
+           z = -2..0  31.5 mm centring spigot, sits in the flange recess
+           4x 6.2 mm holes on PCD 50 at 45/135/225/315 deg (flange M6 pattern in the Doosan mesh)
+           6 mm guide-pin hole at (0, -25 mm) = the flange pin hole when the bracket yaw is 0
+           z = 10     floor of the 42 x 42 mm pocket the gripper base sits on
+           tabs at x = +-21..24 mm, 2x M3 holes each at y = +-12 mm, z = 13 mm
+         The gripper base has 6 M3 holes on each of its +-y faces at x = +-6/12/18 mm, z = 3 mm,
+         so it sits on the floor (z = 10) rotated 90 deg: its +-y faces lie against the tabs and its
+         x = +-12 holes meet the tab holes. Fingers open along the gripper's y axis.
+         mount_yaw = gripper yaw about the tool axis (multiples of pi/2, the 4-bolt pattern).
+         The bracket turns with it: bracket yaw = mount_yaw - pi/2.
+           mount_yaw = pi/2   guide pin engaged; fingers open along link_6 x
+           mount_yaw = 0      fingers open along link_6 y (wrist connector axis); bracket pin hole
+                              is off the flange pin. This matched the 2026-12-26 photos; check on
+                              site whether the pin is engaged and change the default if not. -->
+    <xacro:property name="bracket_mesh" value="package://e0509_gripper_description/meshes/frp42_a120k.stl"/>
+    <xacro:property name="bracket_seat" value="0.010"/>
     <link name="${prefix}gripper_bracket">
       <visual>
-        <origin xyz="0 0 ${bracket_height / 2}" rpy="0 0 0"/>
-        <geometry><cylinder radius="${bracket_diameter / 2}" length="${bracket_height}"/></geometry>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry><mesh filename="${bracket_mesh}" scale="0.001 0.001 0.001"/></geometry>
         <material name="bracket_black"><color rgba="0.08 0.08 0.08 1"/></material>
       </visual>
       <collision>
-        <origin xyz="0 0 ${bracket_height / 2}" rpy="0 0 0"/>
-        <geometry><cylinder radius="${bracket_diameter / 2}" length="${bracket_height}"/></geometry>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry><mesh filename="${bracket_mesh}" scale="0.001 0.001 0.001"/></geometry>
       </collision>
       <inertial>
-        <origin xyz="0 0 ${bracket_height / 2}" rpy="0 0 0"/>
-        <mass value="${bracket_mass}"/>
-        <inertia ixx="${bracket_mass * (3 * (bracket_diameter / 2) ** 2 + bracket_height ** 2) / 12}"
-                 iyy="${bracket_mass * (3 * (bracket_diameter / 2) ** 2 + bracket_height ** 2) / 12}"
-                 izz="${bracket_mass * (bracket_diameter / 2) ** 2 / 2}" ixy="0" ixz="0" iyz="0"/>
+        <!-- from the mesh, density 2.7 g/cm3; inertia about the centre of mass -->
+        <origin xyz="0 -0.000345 0.004358" rpy="0 0 0"/>
+        <mass value="0.0595"/>
+        <inertia ixx="1.326e-05" iyy="1.601e-05" izz="2.709e-05" ixy="0" ixz="0" iyz="5.6e-08"/>
       </inertial>
     </link>
 
-    <!-- Flange face -> bracket. mount_yaw: rotation of bracket + gripper about the tool axis. -->
+    <!-- Flange face -> bracket -->
     <joint name="${prefix}gripper_bracket_joint" type="fixed">
       <parent link="${parent}"/>
       <child  link="${prefix}gripper_bracket"/>
-      <origin xyz="0 0 0" rpy="0 0 ${mount_yaw}"/>
+      <origin xyz="0 0 0" rpy="0 0 ${mount_yaw - pi / 2}"/>
     </joint>
 
+    <!-- Bracket pocket floor -> gripper base (base mesh origin = bottom face) -->
     <joint name="${prefix}gripper_mount_joint" type="fixed">
       <parent link="${prefix}gripper_bracket"/>
       <child  link="${prefix}rh_p12_rn_base"/>
-      <origin xyz="0 0 ${bracket_height - bracket_insert}" rpy="0 0 0"/>
+      <origin xyz="0 0 ${bracket_seat}" rpy="0 0 ${pi / 2}"/>
     </joint>
 
     <!-- Tool center point between the finger pads. Default 0.11 m is estimated from

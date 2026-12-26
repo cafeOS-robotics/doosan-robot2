@@ -6,8 +6,7 @@
   style launch files can pass them unchanged. Gripper args:
     gripper_control  none | mock | usb   (see rh_p12_rn_a_mount.xacro)
     gripper_prefix   prefix for gripper links/joints, e.g. dsr01_
-    gripper_mount_yaw  bracket + gripper rotation about the tool axis
-    bracket_height     RH-P12-RN-UR bracket (FRP42-A120K): flange face -> gripper body
+    gripper_mount_yaw  gripper (and bracket) rotation about the tool axis, multiples of pi/2
     gripper_tcp_xyz  gripper base -> gripper_tcp
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="e0509_rh_p12_rn_a">
@@ -30,8 +29,7 @@
   <!-- Gripper args -->
   <xacro:arg name="gripper_control"     default="none"/>
   <xacro:arg name="gripper_prefix"      default=""/>
-  <xacro:arg name="gripper_mount_yaw"   default="0.0"/>       <!-- bracket + gripper about the tool axis [rad]; 0 = fingers along the wrist connector axis -->
-  <xacro:arg name="bracket_height"      default="0.022"/>    <!-- flange face -> gripper body [m], photo estimate -->
+  <xacro:arg name="gripper_mount_yaw"   default="0.0"/>       <!-- bracket + gripper about the tool axis [rad]; 0 = fingers along the wrist connector axis, pi/2 = bracket guide pin engaged -->
   <xacro:arg name="gripper_tcp_xyz"     default="0 0 0.11"/>
   <xacro:arg name="gripper_usb_port"    default="/dev/ttyUSB0"/>
 
@@ -70,7 +68,6 @@
     parent="link_6"
     prefix="$(arg gripper_prefix)"
     mount_yaw="$(arg gripper_mount_yaw)"
-    bracket_height="$(arg bracket_height)"
     tcp_xyz="$(arg gripper_tcp_xyz)"
     gripper_control="$(arg gripper_control)"
     usb_port="$(arg gripper_usb_port)"/>

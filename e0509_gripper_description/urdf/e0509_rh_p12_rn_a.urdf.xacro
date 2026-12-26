@@ -8,6 +8,11 @@
     gripper_prefix   prefix for gripper links/joints, e.g. dsr01_
     gripper_mount_yaw  gripper (and bracket) rotation about the tool axis, multiples of pi/2
     gripper_tcp_xyz  gripper base -> gripper_tcp
+  Base plate args (grey plate the arm is bolted to, on the table):
+    base_plate        true | false
+    base_plate_size   "x y z" [m] in base_link axes, default 0.18 x 0.22 x 0.03
+    base_plate_xy     plate centre relative to the arm axis [m]
+  world = table top; base_link sits on top of the plate (z = plate height).
   Wrist camera args (RealSense D455f on a 3D-printed bracket, wrist_camera_description):
     wrist_camera                    true | false
     camera_name                     must equal the realsense2_camera node's camera_name
@@ -39,6 +44,11 @@
   <xacro:arg name="gripper_tcp_xyz"     default="0 0 0.11"/>
   <xacro:arg name="gripper_usb_port"    default="/dev/ttyUSB0"/>
 
+  <!-- Base plate args -->
+  <xacro:arg name="base_plate"      default="true"/>
+  <xacro:arg name="base_plate_size" default="0.18 0.22 0.03"/>
+  <xacro:arg name="base_plate_xy"   default="0 0"/>
+
   <!-- Wrist camera args -->
   <xacro:arg name="wrist_camera"                  default="true"/>
   <xacro:arg name="camera_name"                   default="camera"/>
@@ -54,11 +64,37 @@
   <xacro:e0509 namespace="$(arg namespace)"/>
 
   <link name="world"/>
+  <xacro:property name="_plate" value="${'$(arg base_plate)'.lower() in ('true', '1')}"/>
+  <xacro:property name="_plate_size" value="${[float(v) for v in '$(arg base_plate_size)'.split()]}"/>
+  <xacro:property name="_plate_xy" value="${[float(v) for v in '$(arg base_plate_xy)'.split()]}"/>
+  <xacro:property name="_plate_h" value="${_plate_size[2] if _plate else 0.0}"/>
   <joint name="world_fixed" type="fixed">
-    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <origin xyz="0 0 ${_plate_h}" rpy="0 0 0"/>
     <parent link="world"/>
     <child  link="base_link"/>
   </joint>
+
+  <!-- Grey base plate under the arm (180 x 220 x 30 mm, measured 2026-12-26). Fixed to world,
+       so it carries no inertia. Orientation (220 mm along base_link y) and centring are not
+       measured yet: set base_plate_size / base_plate_xy. -->
+  <xacro:if value="${_plate}">
+    <link name="base_plate">
+      <visual>
+        <origin xyz="${_plate_xy[0]} ${_plate_xy[1]} ${_plate_h / 2}" rpy="0 0 0"/>
+        <geometry><box size="${_plate_size[0]} ${_plate_size[1]} ${_plate_size[2]}"/></geometry>
+        <material name="base_plate_grey"><color rgba="0.72 0.72 0.70 1"/></material>
+      </visual>
+      <collision>
+        <origin xyz="${_plate_xy[0]} ${_plate_xy[1]} ${_plate_h / 2}" rpy="0 0 0"/>
+        <geometry><box size="${_plate_size[0]} ${_plate_size[1]} ${_plate_size[2]}"/></geometry>
+      </collision>
+    </link>
+    <joint name="base_plate_joint" type="fixed">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <parent link="world"/>
+      <child  link="base_plate"/>
+    </joint>
+  </xacro:if>
 
   <xacro:if value="${'$(arg arm_control)' == 'dsr'}">
     <xacro:include filename="$(find dsr_description2)/ros2_control/e0509.ros2_control.xacro"/>

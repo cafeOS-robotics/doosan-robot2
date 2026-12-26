@@ -101,10 +101,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out')
     ap.add_argument('--dry-run', action='store_true', help='print the plan, do not move')
+    ap.add_argument('--sweeps', default='',
+                    help='override, e.g. "J3:85:95" or "J3:85:95,J5:80:100" (deg, around BASE)')
+    ap.add_argument('--cycles', type=int, default=1, help='up/down passes per sweep')
     a = ap.parse_args()
+    sweeps = SWEEPS
+    if a.sweeps:
+        sweeps = []
+        for item in a.sweeps.split(','):
+            lab, lo, hi = item.split(':')
+            i = int(lab[1:]) - 1
+            lo, hi = float(lo), float(hi)
+            if not (min(dlo for _, j, dlo, _ in SWEEPS if j == i) <= lo < hi
+                    <= max(dhi for _, j, _, dhi in SWEEPS if j == i)):
+                sys.exit(f'{item} is outside the clearance-checked range')
+            sweeps.append((lab, i, lo, hi))
     plan = [(list(BASE), 'base')]
-    for lab, i, lo, hi in SWEEPS:
-        for tgt, tag in ((lo, 'to_lo'), (hi, 'up'), (lo, 'down'), (BASE[i], 'back')):
+    for lab, i, lo, hi in sweeps:
+        steps = [(lo, 'to_lo')] + [(hi, 'up'), (lo, 'down')] * max(1, a.cycles) + [(BASE[i], 'back')]
+        for tgt, tag in steps:
             q = list(BASE)
             q[i] = tgt
             plan.append((q, f'{lab}_{tag}'))

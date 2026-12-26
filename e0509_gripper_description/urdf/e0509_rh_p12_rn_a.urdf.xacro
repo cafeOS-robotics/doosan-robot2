@@ -29,7 +29,7 @@
   <!-- Gripper args -->
   <xacro:arg name="gripper_control"     default="none"/>
   <xacro:arg name="gripper_prefix"      default=""/>
-  <xacro:arg name="gripper_mount_yaw"   default="1.5707963"/> <!-- gripper (+ bracket) about the tool axis [rad]; pi/2 = guide pin engaged (default, fingers along link_6 x), -pi/2 = gripper flipped 180 deg in the bracket -->
+  <xacro:arg name="gripper_mount_yaw"   default="-1.5707963"/> <!-- gripper (+ bracket) about the tool axis [rad]; +-pi/2 = guide pin engaged (fingers along link_6 x); -pi/2 = cable exit on link_6 +y, as installed -->
   <xacro:arg name="gripper_tcp_xyz"     default="0 0 0.11"/>
   <xacro:arg name="gripper_usb_port"    default="/dev/ttyUSB0"/>
 

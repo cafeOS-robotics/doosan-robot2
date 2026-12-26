@@ -24,7 +24,7 @@ def _live_joint_states(context, description):
 def generate_launch_description():
     pkg = FindPackageShare('e0509_gripper_description')
     args = [
-        DeclareLaunchArgument('gripper_mount_yaw', default_value='1.5707963'),
+        DeclareLaunchArgument('gripper_mount_yaw', default_value='-1.5707963'),
         DeclareLaunchArgument('gripper_tcp_xyz', default_value='0 0 0.11'),
         DeclareLaunchArgument('live', default_value='false'),
         DeclareLaunchArgument('namespace', default_value='dsr01'),

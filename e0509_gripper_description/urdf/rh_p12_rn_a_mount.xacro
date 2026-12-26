@@ -19,7 +19,7 @@
   <xacro:include filename="$(find rh_p12_rn_a_description)/urdf/rh_p12_rn_a.xacro"/>
 
   <xacro:macro name="e0509_rh_p12_rn_a_mount"
-               params="parent prefix:='' mount_yaw:=${pi/2}
+               params="parent prefix:='' mount_yaw:=${-pi/2}
                        tcp_xyz:='0 0 0.11' gripper_control:=none
                        usb_port:=/dev/ttyUSB0 mock_sensor_commands:=false">
 
@@ -39,16 +39,20 @@
          so it sits on the floor (z = 10) rotated 90 deg: its +-y faces lie against the tabs and its
          x = +-12 holes meet the tab holes. Fingers open along the gripper's y axis.
          mount_yaw = gripper yaw about the tool axis (multiples of pi/2, the 4-bolt pattern).
-         The bracket turns with it: bracket yaw = mount_yaw - pi/2.
-           mount_yaw = pi/2   (default) guide pin engaged; fingers open along link_6 x.
-                              Confirmed against the live robot in RViz, 2026-12-26.
-           mount_yaw = -pi/2  same bracket pose, gripper turned 180 deg in the pocket (also fits:
-                              the tabs are symmetric). Fingers and TCP are identical; only the
-                              rh_r*/rh_l* sides, the body cable side and anything mounted on the
-                              body (camera) swap.
+         Bracket yaw: 0 (guide pin engaged) whenever the gripper can sit that way (mount_yaw =
+         +-pi/2); for mount_yaw = 0 or pi the bracket must turn by mount_yaw - pi/2 (pin off).
+           Convention: the upstream base mesh is symmetric and has no cable; we take the cable
+           exit to be on the gripper's +x face.
+           mount_yaw = -pi/2  (default) guide pin engaged, fingers open along link_6 x, cable exit
+                              towards link_6 +y. Confirmed on the robot 2026-12-26 (live RViz:
+                              fingers along x; cable on the right in the operator's view).
+           mount_yaw = pi/2   same bracket pose, gripper turned 180 deg in the pocket (also fits:
+                              the tabs are symmetric). Fingers and TCP identical; rh_r*/rh_l*
+                              sides, cable side and anything on the body (camera) swap.
            mount_yaw = 0, pi  bracket pin hole off the flange pin (bolts still fit). -->
     <xacro:property name="bracket_mesh" value="package://e0509_gripper_description/meshes/frp42_a120k.stl"/>
     <xacro:property name="bracket_seat" value="0.010"/>
+    <xacro:property name="bracket_yaw" value="${0.0 if sin(mount_yaw) ** 2 > 0.5 else mount_yaw - pi / 2}"/>
     <link name="${prefix}gripper_bracket">
       <visual>
         <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -71,14 +75,14 @@
     <joint name="${prefix}gripper_bracket_joint" type="fixed">
       <parent link="${parent}"/>
       <child  link="${prefix}gripper_bracket"/>
-      <origin xyz="0 0 0" rpy="0 0 ${mount_yaw - pi / 2}"/>
+      <origin xyz="0 0 0" rpy="0 0 ${bracket_yaw}"/>
     </joint>
 
     <!-- Bracket pocket floor -> gripper base (base mesh origin = bottom face) -->
     <joint name="${prefix}gripper_mount_joint" type="fixed">
       <parent link="${prefix}gripper_bracket"/>
       <child  link="${prefix}rh_p12_rn_base"/>
-      <origin xyz="0 0 ${bracket_seat}" rpy="0 0 ${pi / 2}"/>
+      <origin xyz="0 0 ${bracket_seat}" rpy="0 0 ${mount_yaw - bracket_yaw}"/>
     </joint>
 
     <!-- Tool center point between the finger pads. Default 0.11 m is estimated from

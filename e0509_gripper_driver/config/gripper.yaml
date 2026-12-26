@@ -35,3 +35,5 @@
     # link recovery after a controller/bringup restart (read-only; nothing moves)
     reconnect_after_failures: 3           # consecutive failed state reads; 0 disables
     reconnect_interval_s: 2.0
+    # a goal starts from the last polled state if it is this fresh (saves one ~230 ms read); 0 = always read
+    state_max_age_s: 0.5

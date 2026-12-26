@@ -21,6 +21,7 @@ reopens the port and re-identifies the gripper. Recovery only reads; nothing mov
 """
 import math
 import signal
+import dataclasses
 import threading
 import time
 
@@ -83,6 +84,7 @@ class GripperDriver(Node):
         d('sim_object_position', -1)                   # sim only: < 0 = no object
         d('reconnect_after_failures', 3)               # consecutive failed reads; 0 disables
         d('reconnect_interval_s', 2.0)
+        d('state_max_age_s', 0.5)                      # a goal may start from a polled state this fresh; 0 = always read
 
         g = lambda n: self.get_parameter(n).value  # noqa: E731
         self.p = {n: g(n) for n in (
@@ -92,7 +94,7 @@ class GripperDriver(Node):
             'default_current_ma', 'max_current_ma', 'profile_acceleration', 'auto_torque_on',
             'move_timeout_s', 'tolerance', 'contact_error', 'contact_reads', 'hold_offset',
             'width_pulse_offset', 'width_k', 'width_offset_mm', 'sim_object_position',
-            'reconnect_after_failures', 'reconnect_interval_s')}
+            'reconnect_after_failures', 'reconnect_interval_s', 'state_max_age_s')}
         if self.p['command_units'] not in ('width', 'joint'):
             raise ValueError('command_units must be width or joint')
         self.width = WidthModel(k=float(self.p['width_k']),
@@ -121,6 +123,8 @@ class GripperDriver(Node):
         self.ready = False
         self.info = {}
         self.last_state = None
+        self._last_state_t = 0.0      # monotonic time of last_state; 0 = invalid
+        self._reads = 0               # fresh state reads made by _prepare (diagnostics)
         self.last_outcome = 'none'
         self._busy = threading.Lock()
         self._acc_done = False
@@ -197,6 +201,7 @@ class GripperDriver(Node):
     # state publishing -------------------------------------------------------------
     def _publish(self, st):
         self.last_state = st
+        self._last_state_t = time.monotonic()
         js = JointState()
         js.header.stamp = self.get_clock().now().to_msg()
         js.name = [self.p['joint_name']]
@@ -322,7 +327,18 @@ class GripperDriver(Node):
         return GoalResponse.ACCEPT
 
     def _prepare(self, current_ma):
-        st = self.core.read_state()
+        """Make the gripper ready for a move; return the state the move starts from.
+
+        Every flange transaction costs ~230 ms, so a state polled less than state_max_age_s
+        ago (the driver is idle between goals, so the fingers are where it says) is reused
+        when it shows torque on and no error; otherwise the state is read fresh."""
+        st = self.last_state
+        age = time.monotonic() - self._last_state_t
+        if (st is None or age > self.p['state_max_age_s'] or not st.torque or st.hw_error
+                or not self._acc_done):
+            st = self.core.read_state()
+            self._reads += 1
+            self._publish(st)
         if st.hw_error:
             raise GripperError(f'hardware error 0x{st.hw_error:02x}')
         if not self._acc_done and self.p['profile_acceleration'] >= 0:
@@ -331,16 +347,20 @@ class GripperDriver(Node):
             self._acc_done = True
         if st.goal_current != current_ma:
             self.core.set_goal_current(current_ma)
+            st = dataclasses.replace(st, goal_current=current_ma)
         if not st.torque:
             if not self.p['auto_torque_on']:
                 raise GripperError('torque is off (auto_torque_on is false)')
             # hold where it is before enabling torque, so it cannot jump to an old goal
             self.core.set_goal_position(st.position)
             self.core.set_torque(True)
+            st = dataclasses.replace(st, torque=True, goal_position=st.position)
+        return st
 
     def _execute(self, goal_handle):
         cmd = goal_handle.request.command
         result = GripperCommand.Result()
+        t_in = time.monotonic()
         if not self._busy.acquire(timeout=2.0):
             goal_handle.abort()
             return result
@@ -350,8 +370,10 @@ class GripperDriver(Node):
             current = max(1, min(limit, current))
             target = self._target_pulse(cmd.position)
             self.get_logger().info(f'command: target {target} pulse, goal current {current} mA')
+            t_prep = time.monotonic()
+            reads_before = self._reads
             try:
-                self._prepare(current)
+                start = self._prepare(current)
             except COMM_ERRORS as e:
                 self.last_outcome = 'error'
                 self.get_logger().error(f'prepare failed: {e}')
@@ -366,8 +388,11 @@ class GripperDriver(Node):
                 fb.effort = float(st.current)
                 goal_handle.publish_feedback(fb)
 
+            self.get_logger().info(f'bus wait {1000 * (t_prep - t_in):.0f} ms, '
+                                   f'prepare {1000 * (time.monotonic() - t_prep):.0f} ms, '
+                                   f'{self._reads - reads_before} state read(s)')
             self._stop_requested.clear()
-            res = execute_move(self.core, target, self.move_params,
+            res = execute_move(self.core, target, self.move_params, start=start,
                                should_cancel=lambda: (goal_handle.is_cancel_requested
                                                       or self._stop_requested.is_set()),
                                on_state=on_state)
@@ -393,6 +418,7 @@ class GripperDriver(Node):
             res.success, res.message = False, 'not ready'
             return res
         with self._busy:
+            self._last_state_t = 0.0
             try:
                 if req.data:
                     st = self.core.read_state()
@@ -408,6 +434,7 @@ class GripperDriver(Node):
             res.success, res.message = False, 'not ready'
             return res
         self._stop_requested.set()          # a running goal stops itself and holds
+        self._last_state_t = 0.0
         try:
             st = self.core.read_state()
             self.core.set_goal_position(st.position)

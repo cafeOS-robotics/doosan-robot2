@@ -56,3 +56,20 @@ def test_cancel_holds_position():
     r = execute_move(c, 740, PARAMS, should_cancel=cancel)
     assert r.outcome == 'canceled' and 0 < r.position < 740
     assert c.read_u32(282, signed=True) == r.position
+
+
+def test_given_start_state_skips_first_read():
+    for given in (True, False):
+        t, c = make(obj=420)
+        start = c.read_state() if given else None
+        fcs = []
+        orig = t.transact
+
+        def logging(tx, expected, orig=orig, fcs=fcs):
+            fcs.append(bytes(tx)[1])
+            return orig(tx, expected)
+        t.transact = logging
+        r = execute_move(c, 740, PARAMS, start=start)
+        assert r.outcome == 'grasped' and 420 <= r.position <= 425
+        # with a start state the goal-position write (FC 0x10) is the very first frame
+        assert fcs[0] == (0x10 if given else 0x03)

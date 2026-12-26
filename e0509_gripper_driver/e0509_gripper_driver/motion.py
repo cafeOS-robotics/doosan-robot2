@@ -47,14 +47,17 @@ class MoveResult:
         return self.outcome in ('reached', 'grasped')
 
 
-def execute_move(core, target, params=None, should_cancel=lambda: False, on_state=lambda s: None):
+def execute_move(core, target, params=None, should_cancel=lambda: False, on_state=lambda s: None,
+                 start=None):
+    """start: a state just read by the caller (saves one ~230 ms flange read); None reads it."""
     p = params or MoveParams()
     comm_errors = (TransportError, ModbusError)
-    try:
-        start = core.read_state()
-    except comm_errors as e:
-        return MoveResult('error', message=f'state read failed: {e}')
-    on_state(start)
+    if start is None:
+        try:
+            start = core.read_state()
+        except comm_errors as e:
+            return MoveResult('error', message=f'state read failed: {e}')
+        on_state(start)
     if start.hw_error:
         return MoveResult('error', start.position, start.current, f'hardware error 0x{start.hw_error:02x}')
     if not start.torque:

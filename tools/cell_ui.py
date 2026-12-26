@@ -10,7 +10,8 @@ For every gripper command the timeline is recorded (monotonic clock, ms after th
 moment the goal is sent):
   accepted  - the driver accepted the goal
   fb_move   - first action feedback whose finger gap moved > 0.5 mm from the start
-  cam_move  - first wrist-camera frame that differs from the frame at send time
+  cam_move  - first wrist-camera frame that differs from the frame at send time by more than
+              the still-view noise floor + 1 grey level (mean absdiff, 160x120 grey)
               (includes the camera's own exposure + USB delay, roughly 30-70 ms)
   done      - result received (outcome, final gap, current)
 The gripper driver polls the flange at about 4 Hz with ~0.24 s per full read, and a
@@ -19,6 +20,7 @@ command can wait for a poll read already in progress; this UI makes that visible
 import argparse
 import json
 import threading
+from collections import deque
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -82,10 +84,12 @@ class Gripper:
         self.busy = False
         wrist.listeners.append(self._on_frame)
         self._watch = None           # (record, reference gray, threshold)
+        self._recent = deque(maxlen=15)   # recent wrist frames while idle, for the noise floor
 
     def _on_frame(self, g, t):
         w = self._watch
         if w is None:
+            self._recent.append(g)
             return
         rec, ref, thr = w
         if t <= rec['_t0']:
@@ -110,8 +114,11 @@ class Gripper:
         rec = {'id': len(self.events) + 1, 'kind': kind, 'width_mm': round(width_m * 1000, 1),
                'effort_ma': effort, 'wall': time.strftime('%H:%M:%S')}
         if ref is not None:
-            # noise floor of the static view: compare two recent frames
-            thr = 6.0
+            # threshold = noise floor of the still view (largest change between the latest
+            # frame and the frames before it) + 1 grey level: catches the first visible motion
+            recent = list(self._recent)[:-1]
+            noise = max((float(np.mean(cv2.absdiff(f, ref))) for f in recent), default=5.0)
+            thr = noise + 1.0
             self._watch = (rec, ref.copy(), thr)
         goal = GripperCommand.Goal()
         goal.command.position = float(width_m)

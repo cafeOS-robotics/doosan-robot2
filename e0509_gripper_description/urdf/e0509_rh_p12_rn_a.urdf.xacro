@@ -40,7 +40,7 @@
   <!-- Gripper args -->
   <xacro:arg name="gripper_control"     default="none"/>
   <xacro:arg name="gripper_prefix"      default=""/>
-  <xacro:arg name="gripper_mount_yaw"   default="-1.5707963"/> <!-- gripper (+ bracket) about the tool axis [rad]; +-pi/2 = guide pin engaged (fingers along link_6 x); -pi/2 = cable exit on link_6 +y, as installed -->
+  <xacro:arg name="gripper_mount_yaw"   default="-1.5707963"/> <!-- gripper (+ bracket) about the tool axis [rad]; +-pi/2 = guide pin engaged (fingers along link_6 x); -pi/2 = cable (gripper +x) on link_6 -y, as installed -->
   <xacro:arg name="gripper_tcp_xyz"     default="0 0 0.11"/>
   <xacro:arg name="gripper_usb_port"    default="/dev/ttyUSB0"/>
 
@@ -54,6 +54,18 @@
   <xacro:arg name="camera_name"                   default="camera"/>
   <xacro:arg name="camera_mount_yaw"              default="-1.5707963"/> <!-- camera on the gripper -X face, opposite the cable (confirmed on site 2026-12-26) -->
   <xacro:arg name="camera_use_nominal_extrinsics" default="false"/>
+
+  <!-- Measured tool payload (gravity-equivalent). tools/payload_sweep.py + payload_fit.py, 2026-12-26,
+       gripper + FRP42 + wrist camera + cables as installed: m = 0.707 +- 0.018 kg,
+       COM in link_6 (1.6, 28.2, 54.6) mm, vs the part inertials (0.673 kg, (-3.3, 15.6, 51.2) mm).
+       Part masses stay as they are; this inertial-only link (no geometry) adds the difference so the
+       tool sums to the measurement. Expressed in the gripper base frame, so it follows gripper_mount_yaw.
+       The COM part of the correction is small in torque (< 0.1 Nm) and likely includes camera USB cable
+       tension, hence its far-out location; it is a gravity equivalent, not real geometry, and adds
+       ~3e-3 kg m^2 of spurious rotational inertia in a physics sim. Applied only with wrist_camera. -->
+  <xacro:arg name="tool_payload_correction" default="true"/>
+  <xacro:arg name="tool_payload_mass"       default="0.0343"/>
+  <xacro:arg name="tool_payload_com"        default="-0.2748 0.0972 0.1114"/>
 
   <xacro:if value="${'$(arg color)' != 'white'}">
     ${xacro.fatal("e0509 has only the white visual model. Use color:=white.")}
@@ -128,6 +140,21 @@
       camera_name="$(arg camera_name)"
       mount_yaw="$(arg camera_mount_yaw)"
       use_nominal_extrinsics="$(arg camera_use_nominal_extrinsics)"/>
+
+    <xacro:if value="$(arg tool_payload_correction)">
+      <link name="$(arg gripper_prefix)tool_payload_correction">
+        <inertial>
+          <origin xyz="$(arg tool_payload_com)" rpy="0 0 0"/>
+          <mass value="$(arg tool_payload_mass)"/>
+          <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+        </inertial>
+      </link>
+      <joint name="$(arg gripper_prefix)tool_payload_correction_joint" type="fixed">
+        <parent link="$(arg gripper_prefix)rh_p12_rn_base"/>
+        <child link="$(arg gripper_prefix)tool_payload_correction"/>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </joint>
+    </xacro:if>
   </xacro:if>
 
 </robot>

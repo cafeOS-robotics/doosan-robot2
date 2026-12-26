@@ -62,7 +62,7 @@ class GripperDriver(Node):
         d('joint_max_rad', 1.15)                       # URDF rh_r1 upper limit (published value is clamped)
         d('command_units', 'width')                    # width | joint
         d('open_position', 0)
-        d('close_position', 740)
+        d('close_position', 734)                       # stock tips touch (ruler + current step test 2026-12-26)
         d('default_current_ma', 150)
         d('max_current_ma', 661)
         d('profile_acceleration', 3447)                # < 0: leave as is
@@ -219,6 +219,8 @@ class GripperDriver(Node):
     def _target_pulse(self, position):
         if self.p['command_units'] == 'joint':
             pulse = round((position - self.p['joint_offset_rad']) / self.p['rad_per_pulse'])
+        elif position <= 0.0:
+            pulse = self.p['close_position']      # "close": stop where the tips touch
         else:
             pulse = self.width.pulse_for_width(position * 1000.0)
         lo = max(self.p['open_position'], self.info.get('min_position', 0))

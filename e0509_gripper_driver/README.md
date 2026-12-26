@@ -19,7 +19,7 @@ The driver only reads on startup. It moves the gripper only when it receives a c
 
 | name | type | notes |
 |---|---|---|
-| `gripper/gripper_cmd` | `control_msgs/action/GripperCommand` | `position` = finger gap [m] (`command_units: width`) or rh_r1 [rad] (`joint`); `max_effort` = Goal Current [mA], `<= 0` uses `default_current_ma` |
+| `gripper/gripper_cmd` | `control_msgs/action/GripperCommand` | `position` = finger gap [m] (`command_units: width`; `<= 0` = `close_position`, tips touching) or rh_r1 [rad] (`joint`); `max_effort` = Goal Current [mA], `<= 0` uses `default_current_ma` |
 | `gripper/set_torque` | `std_srvs/SetBool` | before torque on, the goal is set to the present position |
 | `gripper/stop` | `std_srvs/Trigger` | stops a running goal and holds where it is |
 | `joint_states` | `sensor_msgs/JointState` | `rh_r1` [rad]; `effort` = current [A] |

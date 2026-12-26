@@ -15,10 +15,10 @@
     # (fit over 52..666 pulses, stock tips, 2026-12-26; nominal was 1.1 rad / 740 pulses, no offset)
     rad_per_pulse: 0.001498
     joint_offset_rad: 0.03255
-    joint_max_rad: 1.15                   # URDF rh_r1 limit (mount xacro); full close 740 pulses = 1.141 rad
+    joint_max_rad: 1.15                   # URDF rh_r1 limit (mount xacro); 734 pulses = 1.132 rad
     command_units: width                  # width: gap [m] | joint: rh_r1 [rad] (MoveIt)
     open_position: 0
-    close_position: 740
+    close_position: 734                   # stock tips just touch; current rises from 735 (2026-12-26)
     default_current_ma: 150               # plastic cup grip judged sufficient (2026-12-26)
     max_current_ma: 661
     profile_acceleration: 3447            # smooth; -1 leaves the gripper's value

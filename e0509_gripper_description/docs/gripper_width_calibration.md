@@ -77,6 +77,16 @@ width (PULSE_OFFSET = +11), 150 mA, ruler measured between the pads.
   URDF finger joint limit was raised from 1.101 to 1.15 rad so full close (c = 740,
   1.141 rad) is shown; the published angle is clamped at 1.15.
 
+### Full-close point, stock fingertips (2026-12-26)
+
+Closed one pulse at a time from c = 725 (model width 0) at 150 mA, two current reads
+per step. Up to 734 the current stayed within the holding noise (about +-50 mA); from
+735 it rose and stayed up (83/94 mA, then 49/83 mA). At 734 the operator saw the tips
+just touching (7-8 mA after backing off). close_position = 734 in the driver, so a
+plain "close" stops at contact instead of squeezing the tips together.
+At 734 the model says -1.55 mm: near full close the real gap is about 1.5 mm wider
+than the model (about +1 mm over the rest of the range).
+
 ## Re-calibration procedure
 
 1. Fully open (c = 0) and measure the gap with a ruler or calipers.

@@ -5,6 +5,7 @@ FlangeTransport goes through dsr_controller2's flange services
 pre_read_delay_ms and read until the expected size arrives.
 """
 import threading
+import time
 
 
 class TransportError(Exception):
@@ -33,7 +34,8 @@ def _wait(future, timeout):
 class FlangeTransport(Transport):
     def __init__(self, node, prefix='/dsr01/flange', port=1, baudrate=57600,
                  timeout_s=1.0, pre_read_delay_ms=150, callback_group=None):
-        from dsr_msgs2.srv import FlangeSerialOpen, FlangeSerialTransact
+        from dsr_msgs2.srv import FlangeSerialClose, FlangeSerialOpen, FlangeSerialTransact
+        self._close_type = FlangeSerialClose
         self._open_type = FlangeSerialOpen
         self._transact_type = FlangeSerialTransact
         self.port = port
@@ -44,17 +46,26 @@ class FlangeTransport(Transport):
                                             callback_group=callback_group)
         self._open = node.create_client(FlangeSerialOpen, f'{prefix}/serial_open',
                                         callback_group=callback_group)
+        self._close = node.create_client(FlangeSerialClose, f'{prefix}/serial_close',
+                                         callback_group=callback_group)
 
     def ready(self):
         return self._transact.service_is_ready()
 
     def open(self):
+        """Close, then open the port. After a controller restart, an open on a port the
+        controller still considered open returned 'opened' but the gripper never answered;
+        close + open fixed it (2026-12-26)."""
         if not self._open.service_is_ready():
             return False, 'serial_open service not available'
+        if self._close.service_is_ready():
+            _wait(self._close.call_async(self._close_type.Request(port=self.port)), 5.0)
+            time.sleep(0.2)
         req = self._open_type.Request(port=self.port, baudrate=self.baudrate)
         res = _wait(self._open.call_async(req), 5.0)
         if res is None:
             return False, 'serial_open timed out'
+        time.sleep(0.2)   # manual: wait >= 100 ms after open
         return res.success, res.message
 
     def transact(self, tx, expected):

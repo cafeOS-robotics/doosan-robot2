@@ -30,7 +30,7 @@ class SimGripperTransport(Transport):
         self._lock = threading.Lock()
         self.regs[R.REG_MODEL] = R.MODEL_NUMBER
         self.regs[R.REG_OP_MODE] = R.OP_MODE_CURRENT_BASED_POSITION << 8
-        self.regs[R.REG_CURRENT_LIMIT] = 1984
+        self.regs[R.REG_CURRENT_LIMIT] = 661      # our unit reads 661
         self._set_u32(R.REG_MAX_POS, 1150)
         self._set_u32(R.REG_MIN_POS, 0)
         self.regs[R.REG_POS_P_GAIN] = 193

@@ -54,6 +54,7 @@ error and saturates at Goal Current.
 - Only FC 0x03, 0x06 and 0x10 are used. FC 0x17 is not supported by the gripper.
 - A write is never resent. If the acknowledgement is missing, the register is read back once and the write counts only if the value matches.
 - `flange_allow_write` on the controller is set at start and cleared on exit (`manage_write_access`).
+- Link recovery: after `reconnect_after_failures` (3) failed state reads in a row, for example when the bringup restarts and the controller closes the port and clears `flange_allow_write`, goals are rejected and every `reconnect_interval_s` (2 s) the driver re-grants write access, reopens the port and re-identifies the gripper. Recovery only reads; nothing moves.
 - The default force is 150 mA. Commands are clamped to `max_current_ma` and to the gripper's Current Limit.
 
 ## Timing (flange X1, measured)

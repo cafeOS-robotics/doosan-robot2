@@ -21,6 +21,10 @@ class Transport:
         """Prepare the port. Return (ok, message)."""
         return True, 'no-op'
 
+    def ready(self):
+        """True when the transport can be used (services up)."""
+        return True
+
 
 def _wait(future, timeout):
     done = threading.Event()

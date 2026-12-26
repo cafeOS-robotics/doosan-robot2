@@ -13,10 +13,16 @@ Interfaces (relative to the node namespace, e.g. /dsr01):
 
 Nothing moves on startup: the node only reads. Torque is switched on at the first
 command only when auto_torque_on is true.
+
+Link recovery: after reconnect_after_failures consecutive failed state reads (e.g. the
+controller restarted, which closes the flange port and resets flange_allow_write), the node
+marks the link down, rejects goals, and every reconnect_interval_s re-grants write access,
+reopens the port and re-identifies the gripper. Recovery only reads; nothing moves.
 """
 import math
 import signal
 import threading
+import time
 
 import rclpy
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
@@ -75,6 +81,8 @@ class GripperDriver(Node):
         d('width_k', 0.00149850)
         d('width_offset_mm', 3.0496)
         d('sim_object_position', -1)                   # sim only: < 0 = no object
+        d('reconnect_after_failures', 3)               # consecutive failed reads; 0 disables
+        d('reconnect_interval_s', 2.0)
 
         g = lambda n: self.get_parameter(n).value  # noqa: E731
         self.p = {n: g(n) for n in (
@@ -83,7 +91,8 @@ class GripperDriver(Node):
             'joint_coeffs', 'joint_max_rad', 'command_units', 'open_position', 'close_position',
             'default_current_ma', 'max_current_ma', 'profile_acceleration', 'auto_torque_on',
             'move_timeout_s', 'tolerance', 'contact_error', 'contact_reads', 'hold_offset',
-            'width_pulse_offset', 'width_k', 'width_offset_mm', 'sim_object_position')}
+            'width_pulse_offset', 'width_k', 'width_offset_mm', 'sim_object_position',
+            'reconnect_after_failures', 'reconnect_interval_s')}
         if self.p['command_units'] not in ('width', 'joint'):
             raise ValueError('command_units must be width or joint')
         self.width = WidthModel(k=float(self.p['width_k']),
@@ -117,6 +126,9 @@ class GripperDriver(Node):
         self._acc_done = False
         self._write_access = False
         self._stop_requested = threading.Event()
+        self._fail_count = 0
+        self._link_down = False
+        self._last_reconnect = 0.0
 
         self.js_pub = self.create_publisher(JointState, 'joint_states', 10)
         self.status_pub = self.create_publisher(DiagnosticStatus, 'gripper/status', 10)
@@ -212,11 +224,60 @@ class GripperDriver(Node):
         if not self.ready or not self._busy.acquire(blocking=False):
             return
         try:
+            if self._link_down:
+                self._try_reconnect()
+                return
             self._publish(self.core.read_state())
+            self._fail_count = 0
         except COMM_ERRORS as e:
+            self._fail_count += 1
             self.get_logger().warn(f'state read failed: {e}', throttle_duration_sec=5.0)
+            n = self.p['reconnect_after_failures']
+            if n > 0 and self._fail_count >= n:
+                self._link_down = True
+                self.get_logger().warn(f'link lost after {self._fail_count} failed reads; '
+                                       'reconnecting (goals rejected until restored)')
+                self._publish_link_down(str(e))
         finally:
             self._busy.release()
+
+    def _publish_link_down(self, detail):
+        s = DiagnosticStatus(name='rh_p12_rn_a', hardware_id=f'flange-x1-id{self.p["device_id"]}',
+                             level=DiagnosticStatus.ERROR, message='link down, reconnecting')
+        s.values = [KeyValue(key='detail', value=detail), KeyValue(key='link', value='down'),
+                    KeyValue(key='failed_reads', value=str(self._fail_count))]
+        self.status_pub.publish(s)
+
+    def _try_reconnect(self):
+        """Re-grant write access, reopen the port, re-identify. Reads only; nothing moves."""
+        now = time.monotonic()
+        if now - self._last_reconnect < self.p['reconnect_interval_s']:
+            return
+        self._last_reconnect = now
+        if not self.transport.ready():
+            self._publish_link_down('flange services not available')
+            return
+        if self.p['transport'] == 'flange':
+            if self.p['manage_write_access']:
+                self._set_write_access(True)
+            if self.p['open_port']:
+                ok, msg = self.transport.open()
+                self.get_logger().info(f'reconnect: serial_open {ok} {msg}')
+        try:
+            info = self.core.identify()
+        except COMM_ERRORS as e:
+            self.get_logger().warn(f'reconnect: gripper not responding: {e}', throttle_duration_sec=10.0)
+            self._publish_link_down(str(e))
+            return
+        if info['model'] != R.MODEL_NUMBER or info['op_mode'] != R.OP_MODE_CURRENT_BASED_POSITION:
+            self.get_logger().error(f'reconnect: unexpected gripper {info}, commands disabled')
+            self.ready = False
+            return
+        self.info = info
+        self._acc_done = False        # the gripper may have been power-cycled
+        self._fail_count = 0
+        self._link_down = False
+        self.get_logger().info(f'link restored: {info}')
 
     # commands ---------------------------------------------------------------------
     def _target_pulse(self, position):
@@ -252,8 +313,9 @@ class GripperDriver(Node):
         return round((lo + hi) / 2.0)
 
     def _on_goal(self, goal):
-        if not self.ready:
-            self.get_logger().warn('goal rejected: gripper not ready')
+        if not self.ready or self._link_down:
+            self.get_logger().warn('goal rejected: gripper not ready' if not self.ready
+                                   else 'goal rejected: link down, reconnecting')
             return GoalResponse.REJECT
         if not math.isfinite(goal.command.position):
             return GoalResponse.REJECT

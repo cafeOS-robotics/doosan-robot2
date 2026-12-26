@@ -32,3 +32,6 @@
     width_k: 0.00149850
     width_offset_mm: 3.0496
     sim_object_position: -1
+    # link recovery after a controller/bringup restart (read-only; nothing moves)
+    reconnect_after_failures: 3           # consecutive failed state reads; 0 disables
+    reconnect_interval_s: 2.0

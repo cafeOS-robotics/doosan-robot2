@@ -27,6 +27,10 @@ def generate_launch_description():
         DeclareLaunchArgument('gripper_mount_yaw', default_value='-1.5707963'),
         DeclareLaunchArgument('gripper_tcp_xyz', default_value='0 0 0.11'),
         DeclareLaunchArgument('live', default_value='false'),
+        DeclareLaunchArgument('wrist_camera', default_value='true'),
+        DeclareLaunchArgument('camera_mount_yaw', default_value='1.5707963'),
+        # true only when the realsense2_camera driver is not running (it publishes these frames)
+        DeclareLaunchArgument('camera_use_nominal_extrinsics', default_value='false'),
         DeclareLaunchArgument('namespace', default_value='dsr01'),
     ]
     description = ParameterValue(Command([
@@ -35,6 +39,9 @@ def generate_launch_description():
         ' arm_control:=none gripper_control:=none',
         ' gripper_mount_yaw:=', LaunchConfiguration('gripper_mount_yaw'),
         ' gripper_tcp_xyz:="', LaunchConfiguration('gripper_tcp_xyz'), '"',
+        ' wrist_camera:=', LaunchConfiguration('wrist_camera'),
+        ' camera_mount_yaw:=', LaunchConfiguration('camera_mount_yaw'),
+        ' camera_use_nominal_extrinsics:=', LaunchConfiguration('camera_use_nominal_extrinsics'),
     ]), value_type=str)
 
     return LaunchDescription(args + [

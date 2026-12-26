@@ -1,0 +1,145 @@
+<?xml version="1.0"?>
+<!-- D455f wrist camera on the RH-P12-RN gripper. Units: m, rad, kg. See README.md. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!--
+    parent       : gripper base link (rh_p12_rn_base in the ROBOTIS URDF)
+    camera_name  : must equal the camera_name of the realsense2_camera node
+    mount_yaw    : pi/2 = camera on the parent's +X side, -pi/2 = on its -X side
+    use_nominal_extrinsics : true only without a real camera (simulation).
+                   With the real driver keep false: the driver publishes these frames.
+  -->
+  <xacro:macro name="wrist_camera_d455f"
+               params="parent camera_name:=camera mount_yaw:=${pi/2} use_nominal_extrinsics:=false">
+
+    <joint name="${camera_name}_bracket_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${camera_name}_bracket_link"/>
+      <origin xyz="0 0 0" rpy="0 0 ${mount_yaw}"/>
+    </joint>
+
+    <!-- 3D printed bracket with its bolts (73 g PETG + 8 g steel, estimated) -->
+    <link name="${camera_name}_bracket_link">
+      <inertial>
+        <origin xyz="0.010576 -0.043004 0.01691" rpy="0 0 0"/>
+        <mass value="0.0812"/>
+        <inertia ixx="3.5097e-05" ixy="1.7183e-06" ixz="4.3719e-06" iyy="1.0846e-04" iyz="-7.9253e-06" izz="1.0775e-04"/>
+      </inertial>
+      <visual>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/visual/bracket.stl" scale="0.001 0.001 0.001"/></geometry>
+        <material name="wrist_camera_orange"><color rgba="0.85 0.47 0.34 1"/></material>
+      </visual>
+      <visual>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/visual/bolts.stl" scale="0.001 0.001 0.001"/></geometry>
+        <material name="wrist_camera_steel"><color rgba="0.35 0.36 0.39 1"/></material>
+      </visual>
+      <collision>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/collision/bracket_plate.stl" scale="0.001 0.001 0.001"/></geometry>
+      </collision>
+      <collision>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/collision/bracket_wall_l.stl" scale="0.001 0.001 0.001"/></geometry>
+      </collision>
+      <collision>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/collision/bracket_wall_r.stl" scale="0.001 0.001 0.001"/></geometry>
+      </collision>
+      <collision>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/collision/bracket_floor.stl" scale="0.001 0.001 0.001"/></geometry>
+      </collision>
+      <collision>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/collision/bracket_arm_l.stl" scale="0.001 0.001 0.001"/></geometry>
+      </collision>
+      <collision>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/collision/bracket_arm_r.stl" scale="0.001 0.001 0.001"/></geometry>
+      </collision>
+    </link>
+
+    <!-- 1/4-20 tripod thread: same reference frame as realsense2_description -->
+    <joint name="${camera_name}_joint" type="fixed">
+      <parent link="${camera_name}_bracket_link"/>
+      <child link="${camera_name}_bottom_screw_frame"/>
+      <origin xyz="0.0115 -0.074831 0.030372" rpy="3.14159 -1.13446 1.5708"/>
+    </joint>
+    <link name="${camera_name}_bottom_screw_frame"/>
+
+    <joint name="${camera_name}_link_joint" type="fixed">
+      <parent link="${camera_name}_bottom_screw_frame"/>
+      <child link="${camera_name}_link"/>
+      <origin xyz="0.01115 0.0475 0.0145" rpy="0 0 0"/>
+    </joint>
+
+    <!-- Origin: depth origin of the left imager. X forward, Y left, Z up. -->
+    <link name="${camera_name}_link">
+      <inertial>
+        <origin xyz="-0.008494 -0.04741 -0.00013" rpy="0 0 0"/>
+        <mass value="0.116"/>
+        <inertia ixx="1.3783e-04" ixy="6.9862e-08" ixz="-1.3135e-07" iyy="1.2776e-05" iyz="1.1065e-07" izz="1.3678e-04"/>
+      </inertial>
+      <visual>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/visual/d455f_body.stl" scale="0.001 0.001 0.001"/></geometry>
+        <material name="wrist_camera_aluminium"><color rgba="0.73 0.74 0.76 1"/></material>
+      </visual>
+      <visual>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/visual/d455f_front.stl" scale="0.001 0.001 0.001"/></geometry>
+        <material name="wrist_camera_black"><color rgba="0.06 0.06 0.07 1"/></material>
+      </visual>
+      <visual>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/visual/d455f_lens.stl" scale="0.001 0.001 0.001"/></geometry>
+        <material name="wrist_camera_lens"><color rgba="0.18 0.22 0.35 1"/></material>
+      </visual>
+      <collision>
+        <geometry><mesh filename="package://wrist_camera_description/meshes/collision/d455f.stl" scale="0.001 0.001 0.001"/></geometry>
+      </collision>
+    </link>
+
+    <xacro:if value="${use_nominal_extrinsics}">
+      <joint name="${camera_name}_depth_joint" type="fixed">
+        <parent link="${camera_name}_link"/>
+        <child link="${camera_name}_depth_frame"/>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </joint>
+      <link name="${camera_name}_depth_frame"/>
+      <joint name="${camera_name}_depth_optical_joint" type="fixed">
+        <parent link="${camera_name}_depth_frame"/>
+        <child link="${camera_name}_depth_optical_frame"/>
+        <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+      </joint>
+      <link name="${camera_name}_depth_optical_frame"/>
+      <joint name="${camera_name}_infra1_joint" type="fixed">
+        <parent link="${camera_name}_link"/>
+        <child link="${camera_name}_infra1_frame"/>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </joint>
+      <link name="${camera_name}_infra1_frame"/>
+      <joint name="${camera_name}_infra1_optical_joint" type="fixed">
+        <parent link="${camera_name}_infra1_frame"/>
+        <child link="${camera_name}_infra1_optical_frame"/>
+        <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+      </joint>
+      <link name="${camera_name}_infra1_optical_frame"/>
+      <joint name="${camera_name}_infra2_joint" type="fixed">
+        <parent link="${camera_name}_link"/>
+        <child link="${camera_name}_infra2_frame"/>
+        <origin xyz="0 -0.095 0" rpy="0 0 0"/>
+      </joint>
+      <link name="${camera_name}_infra2_frame"/>
+      <joint name="${camera_name}_infra2_optical_joint" type="fixed">
+        <parent link="${camera_name}_infra2_frame"/>
+        <child link="${camera_name}_infra2_optical_frame"/>
+        <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+      </joint>
+      <link name="${camera_name}_infra2_optical_frame"/>
+      <joint name="${camera_name}_color_joint" type="fixed">
+        <parent link="${camera_name}_link"/>
+        <child link="${camera_name}_color_frame"/>
+        <origin xyz="0 -0.059 0" rpy="0 0 0"/>
+      </joint>
+      <link name="${camera_name}_color_frame"/>
+      <joint name="${camera_name}_color_optical_joint" type="fixed">
+        <parent link="${camera_name}_color_frame"/>
+        <child link="${camera_name}_color_optical_frame"/>
+        <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+      </joint>
+      <link name="${camera_name}_color_optical_frame"/>
+    </xacro:if>
+  </xacro:macro>
+</robot>

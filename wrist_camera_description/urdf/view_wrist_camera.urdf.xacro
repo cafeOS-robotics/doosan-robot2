@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- Stand-alone model for checking the bracket and camera by themselves in RViz -->
+<robot name="wrist_camera_view" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="wrist_camera_d455f.xacro"/>
+  <link name="rh_p12_rn_base"/>
+  <xacro:wrist_camera_d455f parent="rh_p12_rn_base" use_nominal_extrinsics="true"/>
+</robot>

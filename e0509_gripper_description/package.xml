@@ -11,6 +11,7 @@
 
   <exec_depend>dsr_description2</exec_depend>
   <exec_depend>rh_p12_rn_a_description</exec_depend>
+  <exec_depend>wrist_camera_description</exec_depend>
   <exec_depend>xacro</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>joint_state_publisher</exec_depend>

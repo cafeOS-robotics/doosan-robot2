@@ -8,6 +8,12 @@
     gripper_prefix   prefix for gripper links/joints, e.g. dsr01_
     gripper_mount_yaw  gripper (and bracket) rotation about the tool axis, multiples of pi/2
     gripper_tcp_xyz  gripper base -> gripper_tcp
+  Wrist camera args (RealSense D455f on a 3D-printed bracket, wrist_camera_description):
+    wrist_camera                    true | false
+    camera_name                     must equal the realsense2_camera node's camera_name
+    camera_mount_yaw                pi/2 = camera on the gripper base +X side, -pi/2 = -X side
+    camera_use_nominal_extrinsics   true only without the real camera driver (it publishes
+                                    camera_link's children itself)
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="e0509_rh_p12_rn_a">
 
@@ -32,6 +38,12 @@
   <xacro:arg name="gripper_mount_yaw"   default="-1.5707963"/> <!-- gripper (+ bracket) about the tool axis [rad]; +-pi/2 = guide pin engaged (fingers along link_6 x); -pi/2 = cable exit on link_6 +y, as installed -->
   <xacro:arg name="gripper_tcp_xyz"     default="0 0 0.11"/>
   <xacro:arg name="gripper_usb_port"    default="/dev/ttyUSB0"/>
+
+  <!-- Wrist camera args -->
+  <xacro:arg name="wrist_camera"                  default="true"/>
+  <xacro:arg name="camera_name"                   default="camera"/>
+  <xacro:arg name="camera_mount_yaw"              default="1.5707963"/>
+  <xacro:arg name="camera_use_nominal_extrinsics" default="false"/>
 
   <xacro:if value="${'$(arg color)' != 'white'}">
     ${xacro.fatal("e0509 has only the white visual model. Use color:=white.")}
@@ -71,5 +83,15 @@
     tcp_xyz="$(arg gripper_tcp_xyz)"
     gripper_control="$(arg gripper_control)"
     usb_port="$(arg gripper_usb_port)"/>
+
+  <!-- Wrist camera on the gripper base -->
+  <xacro:if value="$(arg wrist_camera)">
+    <xacro:include filename="$(find wrist_camera_description)/urdf/wrist_camera_d455f.xacro"/>
+    <xacro:wrist_camera_d455f
+      parent="$(arg gripper_prefix)rh_p12_rn_base"
+      camera_name="$(arg camera_name)"
+      mount_yaw="$(arg camera_mount_yaw)"
+      use_nominal_extrinsics="$(arg camera_use_nominal_extrinsics)"/>
+  </xacro:if>
 
 </robot>

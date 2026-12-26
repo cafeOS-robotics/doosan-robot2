@@ -19,19 +19,52 @@
   <xacro:include filename="$(find rh_p12_rn_a_description)/urdf/rh_p12_rn_a.xacro"/>
 
   <xacro:macro name="e0509_rh_p12_rn_a_mount"
-               params="parent prefix:='' mount_xyz:='0 0 0' mount_rpy:='0 0 0'
+               params="parent prefix:='' mount_yaw:=0.0
+                       bracket_height:=0.0165 bracket_diameter:=0.050 bracket_insert:=0.003
+                       bracket_mass:=0.08
                        tcp_xyz:='0 0 0.11' gripper_control:=none
                        usb_port:=/dev/ttyUSB0 mock_sensor_commands:=false">
 
     <!-- Gripper body (upstream macro, untouched) -->
     <xacro:rh_p12_rn_a prefix="${prefix}"/>
 
-    <!-- Flange -> gripper base. Default: base face directly on the flange face.
-         Set mount_xyz/mount_rpy for an adapter plate or a yaw offset. -->
-    <joint name="${prefix}gripper_mount_joint" type="fixed">
+    <!-- RH-P12-RN-UR kit bracket (ROBOTIS FRP42-A120K): a round coupling that bolts to the
+         ISO 9409-1-50-4-M6 tool flange (4x M6, guide pin) and takes the gripper base (4x M3).
+         ROBOTIS publishes no drawing for it; the defaults are estimated from a side photo of
+         our arm, scaled by the gripper body (54 mm): about 50 mm diameter and 16.5 mm from the
+         flange face to the gripper body. The gripper's 3 mm base tab sits inside the bracket
+         (bracket_insert), so the mesh origin (tab bottom) is bracket_height - bracket_insert
+         from the flange. Measure and override bracket_height when possible. -->
+    <link name="${prefix}gripper_bracket">
+      <visual>
+        <origin xyz="0 0 ${bracket_height / 2}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${bracket_diameter / 2}" length="${bracket_height}"/></geometry>
+        <material name="bracket_black"><color rgba="0.08 0.08 0.08 1"/></material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${bracket_height / 2}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${bracket_diameter / 2}" length="${bracket_height}"/></geometry>
+      </collision>
+      <inertial>
+        <origin xyz="0 0 ${bracket_height / 2}" rpy="0 0 0"/>
+        <mass value="${bracket_mass}"/>
+        <inertia ixx="${bracket_mass * (3 * (bracket_diameter / 2) ** 2 + bracket_height ** 2) / 12}"
+                 iyy="${bracket_mass * (3 * (bracket_diameter / 2) ** 2 + bracket_height ** 2) / 12}"
+                 izz="${bracket_mass * (bracket_diameter / 2) ** 2 / 2}" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+
+    <!-- Flange face -> bracket. mount_yaw: rotation of bracket + gripper about the tool axis. -->
+    <joint name="${prefix}gripper_bracket_joint" type="fixed">
       <parent link="${parent}"/>
+      <child  link="${prefix}gripper_bracket"/>
+      <origin xyz="0 0 0" rpy="0 0 ${mount_yaw}"/>
+    </joint>
+
+    <joint name="${prefix}gripper_mount_joint" type="fixed">
+      <parent link="${prefix}gripper_bracket"/>
       <child  link="${prefix}rh_p12_rn_base"/>
-      <origin xyz="${mount_xyz}" rpy="${mount_rpy}"/>
+      <origin xyz="0 0 ${bracket_height - bracket_insert}" rpy="0 0 0"/>
     </joint>
 
     <!-- Tool center point between the finger pads. Default 0.11 m is estimated from

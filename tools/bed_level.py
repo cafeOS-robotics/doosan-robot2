@@ -208,6 +208,7 @@ def main():
             line(posx_at(x, y, a.approach), 30.0, f'P{k + 1} approach')
             line(posx_at(x, y, a.table_z + a.slow_from), 15.0, f'P{k + 1} lower')
             d.tripped, d._stop_sent = None, False
+            d.stop_done.clear()
             hit = d.go(posx_at(x, y, a.table_z - a.depth), a.vel, f'P{k + 1} probe', watch=True)
             if hit:
                 _, fz, dev = d.tripped

@@ -84,6 +84,7 @@ class Toucher:
         self.t_start = None
         self.tripped = None
         self._stop_sent = False
+        self.stop_done = threading.Event()
         self.label = 'idle'
         self.f = open(out, 'w', newline='')
         self.w = csv.writer(self.f)
@@ -141,6 +142,8 @@ class Toucher:
             print('QUICK STOP sent', flush=True)
         except Exception as e:  # noqa: BLE001
             print(f'STOP FAILED: {e}', file=sys.stderr, flush=True)
+        finally:
+            self.stop_done.set()
 
     def current(self):
         r = self.call(self.posx, GetCurrentPosx.Request(ref=0))
@@ -164,7 +167,11 @@ class Toucher:
         try:
             while True:
                 if watch and self.tripped is not None:
-                    time.sleep(0.5)                    # let the quick stop finish
+                    # the stop request must be answered before anything else is sent, or a
+                    # late stop would cut the next motion short (seen 2026-12-26: reply > 0.5 s)
+                    if not self.stop_done.wait(5.0):
+                        raise RuntimeError('quick stop not acknowledged within 5 s')
+                    time.sleep(0.3)
                     return True
                 busy = self.call(self.check, CheckMotion.Request()).status != 0
                 if not busy and time.time() - t0 > 0.5:

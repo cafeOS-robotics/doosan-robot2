@@ -5,7 +5,7 @@ uint8 port 1
 uint8[] tx                  # raw frame incl. CRC, max 32 bytes
 uint16 expected_size 0      # keep reading until this many bytes (0 = first chunk)
 float32 timeout_s 1.0       # total read timeout after the write returns
-uint32 pre_read_delay_ms 0  # optional fixed wait before reading (for comparison tests)
+uint32 pre_read_delay_ms 150  # wait before the first read: reading before the reply arrives drops it (measured on E0509 X1)
 ---
 bool success
 uint8[] rx

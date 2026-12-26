@@ -28,7 +28,7 @@ def generate_launch_description():
         DeclareLaunchArgument('gripper_tcp_xyz', default_value='0 0 0.11'),
         DeclareLaunchArgument('live', default_value='false'),
         DeclareLaunchArgument('wrist_camera', default_value='true'),
-        DeclareLaunchArgument('camera_mount_yaw', default_value='1.5707963'),
+        DeclareLaunchArgument('camera_mount_yaw', default_value='-1.5707963'),
         # true only when the realsense2_camera driver is not running (it publishes these frames)
         DeclareLaunchArgument('camera_use_nominal_extrinsics', default_value='false'),
         DeclareLaunchArgument('namespace', default_value='dsr01'),

@@ -52,7 +52,7 @@
   <!-- Wrist camera args -->
   <xacro:arg name="wrist_camera"                  default="true"/>
   <xacro:arg name="camera_name"                   default="camera"/>
-  <xacro:arg name="camera_mount_yaw"              default="1.5707963"/>
+  <xacro:arg name="camera_mount_yaw"              default="-1.5707963"/> <!-- camera on the gripper -X face, opposite the cable (confirmed on site 2026-12-26) -->
   <xacro:arg name="camera_use_nominal_extrinsics" default="false"/>
 
   <xacro:if value="${'$(arg color)' != 'white'}">

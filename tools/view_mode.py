@@ -20,15 +20,26 @@ mm off in z (the tip rises/falls as the tool tilts by the 25 deg camera angle).
 `move` moves the current reference point (absolute --x/--y/--z, relative --dx/--dy/--dz,
 --dyaw about the vertical through the point) keeping its axis vertical.
 
+Coordinate frame setting (`frame`), stored in ~/.ros/cafeos/view_mode.yaml, --frame overrides:
+  base   coordinates, "vertical" and yaw are those of the robot base (base_link).
+  table  coordinates are in the table frame `world` from tools/table_tf.py
+         (~/.ros/cafeos/table_tf.yaml): z = height above the table surface, "vertical" =
+         the table normal, so moves along x/y keep a constant gap to the table.
+The switch itself does not move the arm; the next tip/camera/move uses the new frame
+(a reference axis that is vertical in one frame is 0.7 deg off in the other, so `move`
+asks for a tip/camera switch first).
+
 Every motion is one move_line of the flange (base frame). Before sending it, the whole
 gripper + camera (URDF meshes, fingers open and closed) is swept along the interpolated
-path and must stay --margin mm above the table (--table-z, robot base frame). The arm
-links themselves are not checked.
+path and must stay --margin mm above the table: the measured (tilted) table plane when
+table_tf.yaml exists, else the level plane --table-z (base frame). The arm links
+themselves are not checked.
 
   python3 tools/view_mode.py status
   python3 tools/view_mode.py camera [--z 360] [--keep-gripper] [--dry-run]
   python3 tools/view_mode.py tip [--z 250]
   python3 tools/view_mode.py move --dx 50 --dyaw 10
+  python3 tools/view_mode.py frame [base|table]      # show / set the coordinate frame
 """
 import argparse
 import os
@@ -47,7 +58,71 @@ TIP = 0.0349                  # closed fingertip beyond gripper_tcp along the to
 COLOR_OFFSET = (0.0, -0.059, 0.0)   # colour imager in camera_link (D455)
 CLOSED, OPEN = 1.1192, 0.0126       # rh_r1 [rad] at 734 / 0 pulses
 DOWN = np.array([0.0, 0.0, -1.0])
-LEVEL_TOL_DEG = 1.0
+LEVEL_TOL_DEG = 0.3
+CFG_DIR = os.path.expanduser('~/.ros/cafeos')
+SETTINGS = os.path.join(CFG_DIR, 'view_mode.yaml')
+TABLE_TF = os.path.join(CFG_DIR, 'table_tf.yaml')
+
+
+# ---------------------------------------------------------------------------- frames
+def load_table_tf(path=TABLE_TF):
+    """T_world_base from table_tf.yaml, or None."""
+    if not os.path.exists(path):
+        return None
+    rows, take = [], False
+    for line in open(path):
+        if line.startswith('T_world_base:'):
+            take = True
+            continue
+        if take and line.strip().startswith('- ['):
+            rows.append([float(v) for v in line.strip()[3:].rstrip(']').split(',')])
+    if len(rows) != 4:
+        raise ValueError(f'{path}: T_world_base not found')
+    return np.array(rows)
+
+
+def read_setting(key, default):
+    if os.path.exists(SETTINGS):
+        for line in open(SETTINGS):
+            if line.split(':')[0].strip() == key:
+                return line.split(':', 1)[1].split('#')[0].strip()
+    return default
+
+
+def write_setting(key, value):
+    os.makedirs(CFG_DIR, exist_ok=True)
+    lines = [ln for ln in (open(SETTINGS).readlines() if os.path.exists(SETTINGS) else [])
+             if ln.split(':')[0].strip() != key]
+    lines.append(f'{key}: {value}\n')
+    open(SETTINGS, 'w').writelines(lines)
+
+
+class Frame:
+    """Coordinate frame for inputs/outputs; T = frame pose in base_link (4x4)."""
+
+    def __init__(self, name, T):
+        self.name, self.T = name, T
+        self.R, self.t = T[:3, :3], T[:3, 3]
+        self.down = self.R @ DOWN                 # "straight down" in base coordinates
+
+    def to_frame(self, p):
+        return self.R.T @ (p - self.t)
+
+    def to_base(self, p):
+        return self.R @ p + self.t
+
+
+class Table:
+    """Clearance of base-frame points to the table surface."""
+
+    def __init__(self, T_wb, table_z_mm):
+        self.T_wb, self.z0 = T_wb, table_z_mm / 1000.0
+        self.desc = 'measured plane (table_tf.yaml)' if T_wb is not None else f'level z {table_z_mm:.1f} mm'
+
+    def clearance(self, P):
+        if self.T_wb is None:
+            return P[:, 2] - self.z0
+        return P @ self.T_wb[2, :3] + self.T_wb[2, 3]
 
 
 # ---------------------------------------------------------------------------- geometry
@@ -80,11 +155,6 @@ def rot_between(u, v):
         raise ValueError('axis points straight up: no unique rotation')
     K = np.array([[0, -w[2], w[1]], [w[2], 0, -w[0]], [-w[1], w[0], 0]])
     return np.eye(3) + K + K @ K / (1 + c)
-
-
-def rotz(deg):
-    t = np.radians(deg)
-    return np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0], [0, 0, 1]])
 
 
 def axis_angle(R):
@@ -169,10 +239,10 @@ class ToolModel:
 
 
 # ---------------------------------------------------------------------------- planning
-def current_mode(model, R):
+def current_mode(model, R, fr):
     best = None
     for m, (_, ax) in model.ref.items():
-        tilt = np.degrees(np.arccos(np.clip(np.dot(R @ ax, DOWN), -1, 1)))
+        tilt = np.degrees(np.arccos(np.clip(np.dot(R @ ax, fr.down), -1, 1)))
         if tilt <= LEVEL_TOL_DEG and (best is None or tilt < best[1]):
             best = (m, tilt)
     return best[0] if best else None
@@ -183,35 +253,36 @@ def ref_pose(model, mode, R, p):
     return R @ pt + p, R @ ax
 
 
-def plan_switch(model, R, p, mode, z=None):
-    cur = current_mode(model, R) or 'tip'
-    line_pt, _ = ref_pose(model, cur, R, p)
+def plan_switch(model, R, p, mode, fr, z=None):
+    """Put `mode`'s point on the vertical line (frame vertical) of the current point."""
+    cur = current_mode(model, R, fr) or 'tip'
+    line_pt = fr.to_frame(ref_pose(model, cur, R, p)[0])
     pt, ax = model.ref[mode]
-    Rn = rot_between(R @ ax, DOWN) @ R
-    zn = (R @ pt + p)[2] if z is None else z / 1000.0
-    target = np.array([line_pt[0], line_pt[1], zn])
+    Rn = rot_between(R @ ax, fr.down) @ R
+    zn = fr.to_frame(R @ pt + p)[2] if z is None else z / 1000.0
+    target = fr.to_base(np.array([line_pt[0], line_pt[1], zn]))
     return Rn, target - Rn @ pt
 
 
-def plan_move(model, R, p, mode, a):
+def plan_move(model, R, p, mode, fr, a):
     pt, _ = model.ref[mode]
-    cur = R @ pt + p
-    t = cur.copy()
+    t = fr.to_frame(R @ pt + p)
     for i, (k, dk) in enumerate((('x', 'dx'), ('y', 'dy'), ('z', 'dz'))):
         if getattr(a, k) is not None:
             t[i] = getattr(a, k) / 1000.0
         t[i] += (getattr(a, dk) or 0.0) / 1000.0
-    Rn = rotz(a.dyaw or 0.0) @ R
-    return Rn, t - Rn @ pt
+    Rn = axrot(fr.R[:, 2], np.radians(a.dyaw or 0.0)) @ R     # yaw about the frame vertical
+    return Rn, fr.to_base(t) - Rn @ pt
 
 
-def sweep_lowest(model, R0, p0, R1, p1, n=25):
+def sweep_lowest(model, table, R0, p0, R1, p1, n=25):
+    """Smallest table clearance of the tool hull along the interpolated path [m]."""
     ax, ang = axis_angle(R1 @ R0.T)
     low = np.inf
     for s in np.linspace(0, 1, n):
         Rs = axrot(ax, ang * s) @ R0
         ps = p0 + (p1 - p0) * s
-        low = min(low, float(np.min((model.points @ Rs.T)[:, 2]) + ps[2]))
+        low = min(low, float(np.min(table.clearance(model.points @ Rs.T + ps))))
     return low
 
 
@@ -278,19 +349,22 @@ def fmt(R, p):
     return f'flange [{", ".join(f"{x:.1f}" for x in p * 1000)}] zyz [{", ".join(f"{x:.1f}" for x in R_to_zyz(R))}]'
 
 
-def describe(model, R, p):
-    mode = current_mode(model, R)
-    print(f'mode: {mode or "none (no reference axis vertical)"}   {fmt(R, p)}')
+def describe(model, R, p, fr):
+    mode = current_mode(model, R, fr)
+    print(f'frame: {fr.name}   mode: {mode or "none (no reference axis vertical in this frame)"}   {fmt(R, p)}')
     for m in ('tip', 'camera'):
         pt, ax = ref_pose(model, m, R, p)
-        tilt = np.degrees(np.arccos(np.clip(np.dot(ax, DOWN), -1, 1)))
-        print(f'  {m:6s} point [{", ".join(f"{x:.1f}" for x in pt * 1000)}] mm, axis tilt {tilt:.1f} deg')
+        tilt = np.degrees(np.arccos(np.clip(np.dot(ax, fr.down), -1, 1)))
+        q = fr.to_frame(pt) * 1000
+        print(f'  {m:6s} point [{", ".join(f"{x:.1f}" for x in q)}] mm ({fr.name}), axis tilt {tilt:.2f} deg')
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('cmd', choices=['status', 'tip', 'camera', 'move'])
-    ap.add_argument('--z', type=float, help='height of the reference point [mm, base frame]')
+    ap.add_argument('cmd', choices=['status', 'tip', 'camera', 'move', 'frame'])
+    ap.add_argument('value', nargs='?', choices=['base', 'table'], help='frame: new setting')
+    ap.add_argument('--frame', choices=['base', 'table'], help='override the stored frame setting')
+    ap.add_argument('--z', type=float, help='height of the reference point [mm, in the frame]')
     ap.add_argument('--x', type=float)
     ap.add_argument('--y', type=float)
     ap.add_argument('--dx', type=float)
@@ -300,7 +374,8 @@ def main():
     ap.add_argument('--keep-gripper', action='store_true', help='camera mode: do not open the gripper')
     ap.add_argument('--vel', type=float, default=30.0, help='mm/s')
     ap.add_argument('--rot-vel', type=float, default=15.0, help='deg/s')
-    ap.add_argument('--table-z', type=float, default=-26.4, help='table surface [mm, base frame]')
+    ap.add_argument('--table-z', type=float, default=-26.4,
+                    help='level table [mm, base frame], used only without table_tf.yaml')
     ap.add_argument('--margin', type=float, default=15.0, help='mm the tool must stay above the table')
     ap.add_argument('--urdf', help='expanded URDF (default: xacro of the installed description)')
     ap.add_argument('--dry-run', action='store_true')
@@ -308,24 +383,41 @@ def main():
     if not (0 < a.vel <= 100 and 0 < a.rot_vel <= 30):
         sys.exit('--vel must be in (0, 100] mm/s and --rot-vel in (0, 30] deg/s')
 
+    T_wb = load_table_tf()
+    if a.cmd == 'frame':
+        if a.value:
+            if a.value == 'table' and T_wb is None:
+                sys.exit(f'no {TABLE_TF}: run tools/bed_level.py + tools/table_tf.py first')
+            write_setting('frame', a.value)
+        print(f'frame: {read_setting("frame", "base")}  ({SETTINGS})')
+        return
+    fname = a.frame or read_setting('frame', 'base')
+    if fname == 'table':
+        if T_wb is None:
+            sys.exit(f'frame table needs {TABLE_TF}')
+        fr = Frame('table', np.linalg.inv(T_wb))
+    else:
+        fr = Frame('base', np.eye(4))
+    table = Table(T_wb, a.table_z)
+
     model = ToolModel(expand_urdf(a.urdf))
     rob = Robot()
     try:
         R, p = rob.posx()
-        describe(model, R, p)
+        describe(model, R, p, fr)
         if a.cmd == 'status':
             return
         if a.cmd == 'move':
-            mode = current_mode(model, R)
+            mode = current_mode(model, R, fr)
             if mode is None:
-                sys.exit('no mode active: run `tip` or `camera` first')
-            Rn, pn = plan_move(model, R, p, mode, a)
+                sys.exit(f'no mode active in frame {fr.name}: run `tip` or `camera` first')
+            Rn, pn = plan_move(model, R, p, mode, fr, a)
         else:
-            Rn, pn = plan_switch(model, R, p, a.cmd, a.z)
-        low = sweep_lowest(model, R, p, Rn, pn) * 1000.0
+            Rn, pn = plan_switch(model, R, p, a.cmd, fr, a.z)
+        low = sweep_lowest(model, table, R, p, Rn, pn) * 1000.0
         print(f'plan: {fmt(Rn, pn)}')
-        print(f'lowest tool point along the path {low:.1f} mm (table {a.table_z:.1f}, margin {a.margin:.0f})')
-        if low < a.table_z + a.margin:
+        print(f'smallest table clearance along the path {low:.1f} mm ({table.desc}, margin {a.margin:.0f})')
+        if low < a.margin:
             sys.exit('REFUSED: the tool would come closer to the table than the margin')
         if a.dry_run:
             return
@@ -333,7 +425,7 @@ def main():
             rob.open_gripper()
         rob.move_line(Rn, pn, a.vel, a.rot_vel)
         R, p = rob.posx()
-        describe(model, R, p)
+        describe(model, R, p, fr)
     finally:
         rob.n.destroy_node()
         rob.rclpy.shutdown()

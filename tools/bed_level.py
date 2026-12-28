@@ -110,12 +110,17 @@ def main():
     ap.add_argument('--slow-from', type=float, default=15.0, help='mm above the expected table where the probe starts')
     ap.add_argument('--depth', type=float, default=10.0, help='mm below the expected table the probe may go')
     ap.add_argument('--vel', type=float, default=3.0, help='probe speed [mm/s]')
+    ap.add_argument('--speed-scale', type=float, default=1.0,
+                    help='multiplier for the travel moves (30/15/20 mm/s at 1.0); the probe keeps --vel')
     ap.add_argument('--threshold', type=float, default=8.0, help='contact: upward tip force rise [N]')
     ap.add_argument('--urdf', help='expanded URDF (default: xacro of the installed description)')
     ap.add_argument('--dry-run', action='store_true')
     a = ap.parse_args()
     if not 0 < a.vel <= 5:
         sys.exit('--vel must be in (0, 5] mm/s')
+    if not 0 < a.speed_scale <= 2:
+        sys.exit('--speed-scale must be in (0, 2]')
+    k_v = a.speed_scale
 
     rc.init(expand_urdf(a.urdf))
     pts = grid(a)
@@ -205,8 +210,8 @@ def main():
         go_home()
         close_gripper()
         for k, (x, y) in enumerate(pts):
-            line(posx_at(x, y, a.approach), 30.0, f'P{k + 1} approach')
-            line(posx_at(x, y, a.table_z + a.slow_from), 15.0, f'P{k + 1} lower')
+            line(posx_at(x, y, a.approach), 30.0 * k_v, f'P{k + 1} approach')
+            line(posx_at(x, y, a.table_z + a.slow_from), 15.0 * k_v, f'P{k + 1} lower')
             d.tripped, d._stop_sent = None, False
             d.stop_done.clear()
             hit = d.go(posx_at(x, y, a.table_z - a.depth), a.vel, f'P{k + 1} probe', watch=True)
@@ -219,8 +224,8 @@ def main():
             else:
                 print(f'  P{k + 1} ({x:.0f}, {y:.0f}): no contact down to z {a.table_z - a.depth:.1f} mm',
                       flush=True)
-            line(posx_at(x, y, a.approach), 10.0, f'P{k + 1} up')
-        line([373.0, 0.0, 405.0, 0.0, 180.0, 0.0], 30.0, 'return')
+            line(posx_at(x, y, a.approach), 20.0 * k_v, f'P{k + 1} up')
+        line([373.0, 0.0, 405.0, 0.0, 180.0, 0.0], 30.0 * k_v, 'return')
         go_home()
     except BaseException as e:  # noqa: BLE001
         print(f'ABORT: {e!r}', file=sys.stderr, flush=True)
